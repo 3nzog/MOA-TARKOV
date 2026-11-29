@@ -14,6 +14,9 @@ describe('the group database (Supabase)', () => {
       [5, 'info'],
     ]);
     expect(parseNotices({})).toEqual([]);
+    expect(parseNotices([{ id: 1, message: 'Atualização: 
+        Group database …
+. Clique' }])[0].message).toBe('Atualização: Group database … . Clique');
   });
 
   it('shows each notice once, oldest first', () => {

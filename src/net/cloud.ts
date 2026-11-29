@@ -70,7 +70,8 @@ export function parseNotices(raw: unknown): Notice[] {
     if (!r || typeof r !== 'object') return [];
     const o = r as Record<string, unknown>;
     const id = typeof o.id === 'number' ? o.id : Number(o.id);
-    const message = str(o.message, 500);
+    // Titles from GitHub's feed come with line breaks and indentation.
+    const message = str(typeof o.message === 'string' ? o.message.replace(/\s+/g, ' ').trim() : null, 500);
     if (!Number.isFinite(id) || !message) return [];
     const level = o.level === 'update' || o.level === 'warning' ? o.level : 'info';
     return [{ id, message, level, version: str(o.version, 32), createdAt: str(o.created_at, 40) ?? '' }];
