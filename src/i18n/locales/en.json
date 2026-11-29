@@ -1433,5 +1433,22 @@
     "have_one": "have {{count}}",
     "have_other": "have {{count}}",
     "side": "Are you BEAR or USEC? The other side’s quests then leave this list."
+  },
+  "cloud": {
+    "roster": {
+      "title": "Who is on which version",
+      "refresh": "Refresh the list",
+      "failed": "Could not reach the group's database now.",
+      "loading": "Loading…",
+      "empty": "Nobody yet: each MoA shows up here once opened.",
+      "upToDate": "up to date",
+      "behind": "behind",
+      "online": "online now",
+      "role": {
+        "game": "game PC",
+        "screen": "extra screen",
+        "solo": "alone"
+      }
+    }
   }
 }

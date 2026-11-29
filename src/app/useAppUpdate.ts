@@ -18,6 +18,9 @@ export function useAppUpdate(notify: (message: string) => void) {
   const [updating, setUpdating] = useState(false);
   const [appVersion, setAppVersion] = useState<string | null>(null);
   const told = useRef(false);
+  // A "new version" notice from the group's database asks again at once.
+  const [nonce, setNonce] = useState(0);
+  const recheck = useCallback(() => setNonce((n) => n + 1), []);
 
   // On launch and then every hour. No-ops outside Tauri / when offline.
   useEffect(() => {
@@ -38,7 +41,7 @@ export function useAppUpdate(notify: (message: string) => void) {
       alive = false;
       window.clearInterval(id);
     };
-  }, [notify, t]);
+  }, [notify, t, nonce]);
 
   // App version for the footer badge. No-ops outside Tauri.
   useEffect(() => {
@@ -68,5 +71,5 @@ export function useAppUpdate(notify: (message: string) => void) {
   }, [availableUpdate, notify, t]);
 
   const label = availableUpdate ? updateLabel(availableUpdate, t) : null;
-  return { availableUpdate, updating, appVersion, apply, label };
+  return { availableUpdate, updating, appVersion, apply, label, recheck };
 }

@@ -176,3 +176,21 @@
 .relay-screen p { margin: 0; max-width: 520px; }
 .relay-screen__icon { color: var(--accent); }
 .relay-screen__actions { display: flex; gap: 8px; margin-top: 8px; }
+
+/* Settings → who of the group is on which version (CloudRoster.tsx). */
+.cloud-roster { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.cloud-roster__head { display: flex; align-items: center; justify-content: space-between; }
+.cloud-roster ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.cloud-roster li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; row-gap: 2px;
+  padding: 7px 9px; border-radius: var(--r-sm); background: var(--bg-sunken);
+}
+.cloud-roster__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }
+.cloud-roster li.is-online .cloud-roster__dot { background: var(--live, #3fbf6a); }
+.cloud-roster__who { display: flex; flex-direction: column; min-width: 0; }
+.cloud-roster__who small { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cloud-roster__ver { font-size: var(--fs-caption); color: var(--text-dim); }
+.cloud-roster__state { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-caption); font-weight: 700; }
+.cloud-roster__state.is-ok { color: #3fbf6a; }
+.cloud-roster__state.is-old { color: #ffb020; }
+.cloud-roster__seen { grid-column: 2 / -1; font-size: var(--fs-caption); }

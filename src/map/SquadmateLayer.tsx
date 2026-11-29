@@ -114,7 +114,8 @@ function SquadmateMarker({
   );
 }
 
-export default function SquadmateLayer({ mapId }: { mapId: string }) {
+/** `hide`: a member not drawn (this player's own game PC, already the self marker). */
+export default function SquadmateLayer({ mapId, hide = null }: { mapId: string; hide?: string | null }) {
   const squad = useSquad();
   const toLatLng = getGameToLatLng(mapId);
   useArtStore();
@@ -133,7 +134,7 @@ export default function SquadmateLayer({ mapId }: { mapId: string }) {
   return (
     <>
       {squad.members.map((m) => {
-        if (m.id === squad.selfId) return null; // own dot is PlayerMarker
+        if (m.id === squad.selfId || m.id === hide) return null; // own dot is PlayerMarker
         const pos = squad.positions[m.id];
         if (!pos || pos.payload.mapId !== mapId) return null;
         return (

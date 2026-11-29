@@ -246,6 +246,22 @@ pub fn set_log_dir(dir: PathBuf) {
     *log_path_cell().lock().unwrap() = Some(dir.join("conexao.log"));
 }
 
+/// The last lines of the connection log about screenshots, linking and the
+/// phone (newest last), for the remote diagnosis (src/net/cloud.ts): what a
+/// friend's app saw, without asking them to find and send the file.
+pub fn log_tail(max: usize) -> Vec<String> {
+    let Some(path) = log_path_cell().lock().unwrap().clone() else { return Vec::new() };
+    let Ok(text) = std::fs::read_to_string(&path) else { return Vec::new() };
+    let wanted = |l: &&str| ["prints:", "anexar:", "celular:", "party:"].iter().any(|k| l.contains(k));
+    let lines: Vec<&str> = text.lines().filter(wanted).collect();
+    lines[lines.len().saturating_sub(max)..].iter().map(|l| l.to_string()).collect()
+}
+
+#[tauri::command]
+pub fn net_log_tail() -> Vec<String> {
+    log_tail(60)
+}
+
 /// One line in conexao.log (and stderr). Never write secrets here: it is
 /// meant to be sent to a friend or pasted in a chat.
 pub fn log(msg: impl AsRef<str>) {

@@ -160,6 +160,20 @@ pub async fn source_update_check() -> Option<SourceUpdate> {
     .flatten()
 }
 
+/// The exact version this copy runs: the folder's git commit (null outside a
+/// folder the .bat updates). Sent with the app's "I am here" (src/net/cloud.ts),
+/// so the list of versions can tell who is behind.
+#[tauri::command]
+pub async fn source_commit() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let root = project_root()?;
+        git_out(&root, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()).filter(|s| s.len() == 40)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 /// Opens the .bat to update and closes the app (it reopens at the end).
 #[tauri::command]
 pub fn source_update_apply(app: tauri::AppHandle) -> Result<(), String> {

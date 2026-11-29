@@ -1433,5 +1433,22 @@
     "have_one": "tem {{count}}",
     "have_other": "tem {{count}}",
     "side": "Você é BEAR ou USEC? Assim as missões da outra facção somem daqui."
+  },
+  "cloud": {
+    "roster": {
+      "title": "Quem está em qual versão",
+      "refresh": "Atualizar a lista",
+      "failed": "Não deu pra falar com o banco do grupo agora.",
+      "loading": "Carregando…",
+      "empty": "Ninguém ainda: cada MoA aparece aqui depois de aberto.",
+      "upToDate": "atualizado",
+      "behind": "desatualizado",
+      "online": "online agora",
+      "role": {
+        "game": "PC do jogo",
+        "screen": "tela extra",
+        "solo": "sozinho"
+      }
+    }
   }
 }

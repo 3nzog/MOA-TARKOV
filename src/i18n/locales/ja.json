@@ -1433,5 +1433,22 @@
     "have_one": "所持 {{count}}",
     "have_other": "所持 {{count}}",
     "side": "BEARとUSEC、どちらですか？他陣営のタスクは一覧から消えます。"
+  },
+  "cloud": {
+    "roster": {
+      "title": "誰がどのバージョンか",
+      "refresh": "リストを更新",
+      "failed": "グループのデータベースに接続できません。",
+      "loading": "読み込み中…",
+      "empty": "まだ誰もいません。MoAを開くとここに表示されます。",
+      "upToDate": "最新",
+      "behind": "古い",
+      "online": "オンライン",
+      "role": {
+        "game": "ゲームPC",
+        "screen": "追加画面",
+        "solo": "単独"
+      }
+    }
   }
 }

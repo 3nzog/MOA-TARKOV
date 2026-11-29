@@ -19,6 +19,7 @@ import ConnectionTest from '../net/ConnectionTest';
 import SoundSettings from '../sound/SoundSettings';
 import { setRoutePrefs, useRoutePrefs } from '../route/routePrefs';
 import StartupSettings from './StartupSettings';
+import CloudRoster from './CloudRoster';
 import ScavSettings from '../scav/ScavSettings';
 import {
   Desktop,
@@ -380,6 +381,7 @@ export default function SettingsModal({
           )}
         </div>
         {updateMsg && <p className="muted">{updateMsg}</p>}
+        <CloudRoster />
 
         <SectionLabel>{t('settings.about')}</SectionLabel>
         <p className="settings-credits">

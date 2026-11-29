@@ -1433,5 +1433,22 @@
     "have_one": "已有 {{count}}",
     "have_other": "已有 {{count}}",
     "side": "你是 BEAR 还是 USEC？选好后另一阵营的任务会从列表中移除。"
+  },
+  "cloud": {
+    "roster": {
+      "title": "谁在用哪个版本",
+      "refresh": "刷新列表",
+      "failed": "暂时无法连接群组数据库。",
+      "loading": "加载中…",
+      "empty": "暂无：每个 MoA 打开后会出现在这里。",
+      "upToDate": "已是最新",
+      "behind": "需要更新",
+      "online": "在线",
+      "role": {
+        "game": "游戏电脑",
+        "screen": "额外屏幕",
+        "solo": "单独"
+      }
+    }
   }
 }

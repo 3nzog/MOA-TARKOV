@@ -42,6 +42,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(screenshots_state)
         // Closing the window keeps the app in the tray, waiting for the game
         // ("Sair" on the tray icon ends it). Without a tray icon, closing ends
@@ -156,6 +157,8 @@ fn main() {
             link::link_set_auto_accept,
             link::link_forget,
             link::link_invite,
+            self_update::source_commit,
+            net::net_log_tail,
             link::link_find,
             link::link_connect,
             link::link_disconnect,

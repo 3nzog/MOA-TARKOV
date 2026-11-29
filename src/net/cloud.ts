@@ -1,0 +1,219 @@
+// The group's Supabase (set up by the player, scripts in the chat): each app
+// says "I am here, on this version" every few minutes; the database itself
+// watches GitHub and writes "new version" notices, plus any notice the player
+// writes; the apps show them (also as a Windows notification, the app hidden
+// in the tray). Settings lists who is on which version.
+//
+// The key is the project's publishable key: meant to ship inside the app. The
+// database only lets it call moa_heartbeat / moa_roster / moa_diag and read
+// active notices (row level security).
+import { useEffect, useRef } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { appFetch } from '../api/http';
+
+export const CLOUD_URL = 'https://ygcrrkgtqrumfrclxipg.supabase.co';
+export const CLOUD_KEY = 'sb_publishable_giTqgjq3vZ_5eHc0fnZvOQ_NxHVxQp6';
+const HEARTBEAT_MS = 5 * 60_000;
+const NOTICES_MS = 60_000;
+const SEEN_KEY = 'tc_cloud_seen_v1';
+const INSTALL_KEY = 'tc_install_id_v1';
+
+const inTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+export interface Notice {
+  id: number;
+  message: string;
+  level: 'info' | 'update' | 'warning';
+  version: string | null;
+  createdAt: string;
+}
+
+export interface RosterRow {
+  playerName: string;
+  pcName: string;
+  appVersion: string;
+  commit: string | null;
+  role: 'game' | 'screen' | 'solo' | null;
+  lastSeen: string;
+  online: boolean;
+  upToDate: boolean;
+}
+
+/** This install's random id (kept on this PC, never shown). */
+export function installId(): string {
+  try {
+    const have = localStorage.getItem(INSTALL_KEY);
+    if (have && /^[0-9a-f-]{36}$/.test(have)) return have;
+    const fresh = crypto.randomUUID();
+    localStorage.setItem(INSTALL_KEY, fresh);
+    return fresh;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+const headers = { apikey: CLOUD_KEY, 'Content-Type': 'application/json' };
+
+async function rpc<T>(name: string, body: Record<string, unknown>): Promise<T> {
+  const res = await appFetch(`${CLOUD_URL}/rest/v1/rpc/${name}`, { method: 'POST', headers, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${name}: ${res.status}`);
+  const text = await res.text();
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length > 0 ? v.slice(0, max) : null);
+
+/** Notices as the database sends them, checked (newest first). */
+export function parseNotices(raw: unknown): Notice[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((r): Notice[] => {
+    if (!r || typeof r !== 'object') return [];
+    const o = r as Record<string, unknown>;
+    const id = typeof o.id === 'number' ? o.id : Number(o.id);
+    const message = str(o.message, 500);
+    if (!Number.isFinite(id) || !message) return [];
+    const level = o.level === 'update' || o.level === 'warning' ? o.level : 'info';
+    return [{ id, message, level, version: str(o.version, 32), createdAt: str(o.created_at, 40) ?? '' }];
+  });
+}
+
+/** The notices not shown on this PC yet (oldest first). */
+export function unseen(list: Notice[], seenId: number): Notice[] {
+  return list.filter((n) => n.id > seenId).sort((a, b) => a.id - b.id);
+}
+
+export function parseRoster(raw: unknown): RosterRow[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((r): RosterRow[] => {
+    if (!r || typeof r !== 'object') return [];
+    const o = r as Record<string, unknown>;
+    const role = o.role === 'game' || o.role === 'screen' || o.role === 'solo' ? o.role : null;
+    return [
+      {
+        playerName: str(o.player_name, 40) ?? '?',
+        pcName: str(o.pc_name, 64) ?? '?',
+        appVersion: str(o.app_version, 32) ?? '?',
+        commit: str(o.commit_sha, 40),
+        role,
+        lastSeen: str(o.last_seen, 40) ?? '',
+        online: o.online === true,
+        upToDate: o.up_to_date === true,
+      },
+    ];
+  });
+}
+
+export const fetchRoster = async (): Promise<RosterRow[]> => parseRoster(await rpc('moa_roster', {}));
+
+async function fetchNotices(): Promise<Notice[]> {
+  const res = await appFetch(`${CLOUD_URL}/rest/v1/moa_announcements?select=id,message,level,version,created_at&order=id.desc&limit=5`, { headers });
+  if (!res.ok) throw new Error(`notices: ${res.status}`);
+  return parseNotices(await res.json());
+}
+
+function readSeen(): number | null {
+  try {
+    const v = Number(localStorage.getItem(SEEN_KEY));
+    return localStorage.getItem(SEEN_KEY) === null || !Number.isFinite(v) ? null : v;
+  } catch {
+    return null;
+  }
+}
+
+function writeSeen(id: number) {
+  try {
+    localStorage.setItem(SEEN_KEY, String(id));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** A Windows notification (the app may be hidden in the tray). */
+async function systemNotify(title: string, body: string) {
+  try {
+    const n = await import('@tauri-apps/plugin-notification');
+    let ok = await n.isPermissionGranted();
+    if (!ok) ok = (await n.requestPermission()) === 'granted';
+    if (ok) n.sendNotification({ title, body });
+  } catch {
+    /* no notifications here */
+  }
+}
+
+export interface CloudInfo {
+  playerName: string;
+  pcName: string | null;
+  role: 'game' | 'screen' | 'solo';
+  appVersion: string | null;
+}
+
+/**
+ * Runs while the app is open (also in the tray): the "I am here" every few
+ * minutes (with the lines of the connection log about prints, linking and the
+ * phone, for the remote diagnosis), and the notices every minute.
+ */
+export function useCloud(info: CloudInfo, notify: (message: string) => void, onUpdateNotice: () => void, title: string): void {
+  const latest = useRef(info);
+  useEffect(() => {
+    latest.current = info;
+  }, [info]);
+  const cbs = useRef({ notify, onUpdateNotice, title });
+  useEffect(() => {
+    cbs.current = { notify, onUpdateNotice, title };
+  }, [notify, onUpdateNotice, title]);
+
+  // "I am here", now and every few minutes; again when what it says changes.
+  const key = `${info.playerName}|${info.pcName}|${info.role}|${info.appVersion}`;
+  useEffect(() => {
+    if (!inTauri() || !latest.current.appVersion) return;
+    let lastDiag = '';
+    const beat = async () => {
+      const i = latest.current;
+      const commit = await invoke<string | null>('source_commit').catch(() => null);
+      await rpc('moa_heartbeat', {
+        p_install_id: installId(),
+        p_player_name: i.playerName || null,
+        p_pc_name: i.pcName,
+        p_app_version: i.appVersion ?? '?',
+        p_commit: commit,
+        p_role: i.role,
+      }).catch(() => undefined);
+      const lines = await invoke<string[]>('net_log_tail').catch(() => [] as string[]);
+      const diag = lines.join('\n');
+      if (diag && diag !== lastDiag) {
+        await rpc('moa_diag', { p_install_id: installId(), p_lines: diag })
+          .then(() => {
+            lastDiag = diag;
+          })
+          .catch(() => undefined);
+      }
+    };
+    void beat();
+    const id = window.setInterval(() => void beat(), HEARTBEAT_MS);
+    return () => window.clearInterval(id);
+  }, [key]);
+
+  // Notices: shown once each, newest last. The first time on a PC only the
+  // newest one is shown (not the whole history).
+  useEffect(() => {
+    if (!inTauri()) return;
+    const check = async () => {
+      const list = await fetchNotices().catch(() => null);
+      if (!list) return;
+      let seen = readSeen();
+      if (seen === null) seen = list.length > 1 ? list[1].id : 0;
+      const fresh = unseen(list, seen);
+      for (const n of fresh) {
+        cbs.current.notify(n.message);
+        if (!document.hasFocus() || document.hidden) void systemNotify(cbs.current.title, n.message);
+        if (n.level === 'update') cbs.current.onUpdateNotice();
+      }
+      const top = list[0]?.id ?? seen;
+      if (top > seen) writeSeen(top);
+      else if (readSeen() === null) writeSeen(seen);
+    };
+    void check();
+    const id = window.setInterval(() => void check(), NOTICES_MS);
+    return () => window.clearInterval(id);
+  }, []);
+}

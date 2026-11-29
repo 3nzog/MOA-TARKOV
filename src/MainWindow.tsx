@@ -1,6 +1,8 @@
 // The main window: the app with its squad and link connections. Its own chunk,
 // so the minimap overlay and the phone page do not load it.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useLink } from './link/useLink';
+import RelayApp from './link/RelayApp';
 import App from './App.tsx';
 import { SquadProvider } from './squad/SquadContext';
 import { LinkProvider } from './link/LinkProvider';
@@ -29,13 +31,24 @@ function useStillWhenUnfocused() {
   }, []);
 }
 
+/**
+ * The game PC with an extra screen linked runs only the relay (RelayApp): the
+ * panel is on the other PC. Anything else runs the whole app.
+ */
+function Main() {
+  const link = useLink();
+  const [panelHere, setPanelHere] = useState(false);
+  const relay = link.role === 'game' && (link.host?.connected.length ?? 0) > 0 && !panelHere;
+  return relay ? <RelayApp onShowHere={() => setPanelHere(true)} /> : <App />;
+}
+
 export default function MainWindow() {
   useStillWhenUnfocused();
   return (
     <LinkProvider>
       <SquadProvider>
         <PairingProvider>
-          <App />
+          <Main />
         </PairingProvider>
       </SquadProvider>
     </LinkProvider>

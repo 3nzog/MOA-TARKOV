@@ -529,9 +529,12 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     [persist],
   );
 
+  // One position per player in the party: when the linked game PC is in a
+  // party itself, it sends the position and this extra screen does not;
+  // when only this screen is in the party, it sends the game PC's position.
+  const gamePcInParty = useRef(false);
   const broadcastPosition = useCallback((p: PositionPayload) => {
-    // An extra screen replays the game PC's position; the game PC sends it.
-    if (isLinkedViewer()) return;
+    if (isLinkedViewer() && gamePcInParty.current) return;
     const withSymbol = { ...p, symbol: getSelfSymbol() };
     selfPos.current = withSymbol;
     transportRef.current?.send("position", withSymbol);
@@ -547,7 +550,9 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   }, [selfSymbol]);
 
   const broadcastQuests = useCallback((ids: string[]) => {
-    if (isLinkedViewer()) return;
+    // A screen only mirroring the game PC's party sends nothing; one in the
+    // party itself shares the player's quests (the game PC no longer has them).
+    if (isLinkedViewer() && !transportRef.current) return;
     selfQuests.current = ids;
     transportRef.current?.send("quests", questsPayload(ids, selfLink.current, selfPc.current, selfPair.current));
   }, []);
@@ -619,6 +624,9 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   const [mirror, setMirror] = useState<SquadState | null>(null);
   useMirroredState("squad", parseSquadSnapshot, (r) => setMirror(r.snap));
   const mirrored = linkedViewer && state.code === null && mirror !== null;
+  useEffect(() => {
+    gamePcInParty.current = linkedViewer && mirror !== null;
+  }, [linkedViewer, mirror]);
   const shown = mirrored ? mirror : state;
 
   const api = useMemo<SquadApi>(

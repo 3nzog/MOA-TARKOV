@@ -56,7 +56,7 @@ import { useSquadSync } from './app/useSquadSync';
 import { useAppUpdate } from './app/useAppUpdate';
 import { useShowOnGameLaunch } from './app/startup';
 import { useLink } from './link/useLink';
-import RelayScreen from './link/RelayScreen';
+import { useCloud } from './net/cloud';
 import { useScavTimer } from './scav/scavTimer';
 import ScavChip from './scav/ScavChip';
 import RaidSideAsk from './scav/RaidSideAsk';
@@ -118,13 +118,6 @@ import { effectiveStatus } from './state/localProgress';
  * The raid pill's clock: time left (PMC) or time in raid. It ticks on its own
  * every second, so the rest of the app does not re-render with it.
  */
-/** Sends the main window to the tray (no-op outside the app). */
-async function hideMainWindow() {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
-  const { getCurrentWindow } = await import('@tauri-apps/api/window');
-  await getCurrentWindow().hide().catch(() => undefined);
-}
-
 function RaidPillClock({ startedAt, endsAt }: { startedAt: number; endsAt: number | null }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -368,19 +361,23 @@ function App() {
   });
   const update = useAppUpdate(setToast);
   // The game started (here or on the linked game PC): the window comes up.
-  // This PC has the game and an extra screen is linked to it: it only passes
-  // the information on. Its window goes to the tray and shows a light page
-  // instead of the map (RelayScreen), unless the player asks for the panel here.
   const link = useLink();
-  const linkedScreens = link.role === 'game' ? (link.host?.connected ?? []).map((d) => d.name) : [];
-  const [panelHere, setPanelHere] = useState(false);
-  const relayOnly = linkedScreens.length > 0 && !panelHere;
-  const wasRelay = useRef(false);
-  useEffect(() => {
-    if (relayOnly && !wasRelay.current) void hideMainWindow();
-    wasRelay.current = relayOnly;
-  }, [relayOnly]);
-  useShowOnGameLaunch(setToast, t('startup.gameLaunched'), relayOnly);
+  // The linked game PC as a party member here (this is its extra screen and
+  // both are in the party): its position is already this player's own marker.
+  const gamePcMember = useMemo(() => {
+    const name = link.client?.state === 'linked' ? link.client.name : null;
+    if (!name) return null;
+    return Object.entries(squad.pcs ?? {}).find(([, pc]) => pc.name === name)?.[0] ?? null;
+  }, [link.client, squad.pcs]);
+  useShowOnGameLaunch(setToast, t('startup.gameLaunched'));
+  // The group's database: who is on which version, and notices (also "new version").
+  const cloudRole: 'game' | 'screen' | 'solo' = link.role === 'game' ? 'game' : link.client?.state === 'linked' ? 'screen' : 'solo';
+  useCloud(
+    { playerName: squad.identity.name, pcName: link.host?.name ?? null, role: cloudRole, appVersion: update.appVersion },
+    setToast,
+    update.recheck,
+    'Tarkov MoA',
+  );
   const questStatuses = useQuestStatuses(
     quests.tasks,
     progressionLoad.state === 'ready' ? progressionLoad.data : null,
@@ -724,7 +721,7 @@ function App() {
       squad.members.flatMap((m) => {
         const p = squad.positions[m.id];
         // Same map in any spelling ("bigmap" / "customs").
-        if (m.id === squad.selfId || !p || !selectedMapId || canonicalMapId(p.payload.mapId) !== canonicalMapId(selectedMapId)) return [];
+        if (m.id === squad.selfId || m.id === gamePcMember || !p || !selectedMapId || canonicalMapId(p.payload.mapId) !== canonicalMapId(selectedMapId)) return [];
         return [{
           id: m.id,
           name: m.name,
@@ -736,7 +733,7 @@ function App() {
           ts: p.ts,
         }];
       }),
-    [squad.members, squad.positions, squad.selfId, selectedMapId],
+    [squad.members, squad.positions, squad.selfId, selectedMapId, gamePcMember],
   );
   // The raid route on the small maps: its line, its stops, and the next stop as a
   // named point (rim arrow and distance, like the exits).
@@ -1024,14 +1021,6 @@ function App() {
       ? 0
       : 10 + 64 + 10 + (railSection && !pageOpen ? railWidth.width + 10 : 0);
 
-  if (relayOnly) {
-    return (
-      <div className="app-container">
-        <TitleBar />
-        <RelayScreen screens={linkedScreens} onShowHere={() => setPanelHere(true)} onUnlink={() => void link.setAllowLinks(false)} />
-      </div>
-    );
-  }
 
   return (
     <div className="app-container">
@@ -1359,7 +1348,7 @@ function App() {
                       zoom={settings.followZoom}
                       enabled={settings.followCenter}
                     />
-                    <SquadmateLayer mapId={selectedMapId} />
+                    <SquadmateLayer mapId={selectedMapId} hide={gamePcMember} />
                     <DangerZoneLayer
                       mapId={selectedMapId}
                       pois={pois.currentPois}
