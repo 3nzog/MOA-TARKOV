@@ -13,6 +13,7 @@ import { useAppUpdate } from '../app/useAppUpdate';
 import { useCloud } from '../net/cloud';
 import { subscribePlayerPosition, subscribeRaidStarted } from '../services/tauriEvents';
 import { mapIdFromLogLocation } from '../map/logLocationMap';
+import { setWebviewMemoryLow } from '../app/webviewMemory';
 
 const noop = () => undefined;
 
@@ -20,6 +21,8 @@ async function hideMainWindow() {
   if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return;
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
   await getCurrentWindow().hide().catch(() => undefined);
+  // Nothing to draw here: WebView2 keeps as little memory as it can.
+  setWebviewMemoryLow(true);
 }
 
 export default function RelayApp({ onShowHere }: { onShowHere: () => void }) {

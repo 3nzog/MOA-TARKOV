@@ -10,6 +10,7 @@ mod diag;
 mod link;
 mod net;
 mod party;
+mod perf;
 mod phone;
 mod screenshots;
 mod self_update;
@@ -34,6 +35,10 @@ fn main() {
         instance::Start::First(l) => Some(l),
         instance::Start::Unknown => None,
     };
+    // The game first: this app (and the WebView2 processes it starts) yields
+    // the CPU to it, and keeps two async threads instead of one per core.
+    perf::lower_priority();
+    perf::small_runtime();
     let screenshots_dir = Arc::new(Mutex::new(None));
     let screenshots_state = screenshots::ScreenshotsDir(screenshots_dir.clone());
 
@@ -55,6 +60,9 @@ fn main() {
                 tauri::WindowEvent::CloseRequested { api, .. } if startup::tray_up() => {
                     api.prevent_close();
                     let _ = window.hide();
+                    if let Some(w) = window.app_handle().get_webview_window("main") {
+                        perf::webview_memory_low(&w, true);
+                    }
                 }
                 tauri::WindowEvent::Destroyed => window.app_handle().exit(0),
                 _ => {}
@@ -72,6 +80,8 @@ fn main() {
             }
             if !startup::started_in_tray() || tray.is_err() {
                 startup::show_main(&handle);
+            } else if let Some(w) = handle.get_webview_window("main") {
+                perf::webview_memory_low(&w, true);
             }
             // A second copy opened later brings this window up instead.
             if let Some(lock) = lock {
@@ -165,6 +175,7 @@ fn main() {
             startup::startup_get,
             startup::startup_set,
             startup::main_show,
+            perf::webview_memory,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

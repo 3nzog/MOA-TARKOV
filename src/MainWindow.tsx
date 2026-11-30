@@ -7,6 +7,7 @@ import App from './App.tsx';
 import { SquadProvider } from './squad/SquadContext';
 import { LinkProvider } from './link/LinkProvider';
 import { PairingProvider } from './link/PairingProvider';
+import { useWebviewMemory } from './app/webviewMemory';
 // The thermal look, after every component's own stylesheet (imported above through App).
 import './ui/thermal.css';
 
@@ -44,6 +45,7 @@ function Main() {
 
 export default function MainWindow() {
   useStillWhenUnfocused();
+  useWebviewMemory();
   return (
     <LinkProvider>
       <SquadProvider>

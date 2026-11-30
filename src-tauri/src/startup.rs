@@ -160,6 +160,7 @@ pub fn startup_set(on: bool) -> Result<bool, String> {
 /// Brings the main window to the front (from the tray, or when the game starts).
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        crate::perf::webview_memory_low(&w, false);
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();

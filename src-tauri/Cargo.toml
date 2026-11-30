@@ -22,7 +22,7 @@ dirs = "5"
 keyring = { version = "3", features = ["windows-native"] }
 tokio-tungstenite = { version = "0.26", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
-tokio = { version = "1", features = ["net", "sync", "time", "macros", "rt", "io-util"] }
+tokio = { version = "1", features = ["net", "sync", "time", "macros", "rt", "rt-multi-thread", "io-util"] }
 qrcode = { version = "0.14", default-features = false }
 uuid = { version = "1", features = ["v4"] }
 
@@ -38,8 +38,12 @@ windows = { version = "0.61", features = [
   "Win32_Foundation",
   "Storage",
   "Storage_Streams",
+  "Win32_System_Threading",
   "Win32_System_WinRT",
 ] }
+# WebView2's own interface for "use less memory while hidden" (src/perf.rs).
+# The version tauri already uses: nothing new is downloaded.
+webview2-com = "0.38"
 
 [profile.release]
 panic = "abort"
