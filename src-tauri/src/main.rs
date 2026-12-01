@@ -19,7 +19,7 @@ mod tracker;
 mod weblinks;
 
 use std::sync::{Arc, Mutex};
-use tauri::{Listener, Manager};
+use tauri::{Emitter, Listener, Manager};
 
 fn main() {
     // Opened directly (not by the .bat) with a newer version on GitHub: the
@@ -49,9 +49,11 @@ fn main() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_notification::init())
         .manage(screenshots_state)
-        // Closing the window keeps the app in the tray, waiting for the game
-        // ("Sair" on the tray icon ends it). Without a tray icon, closing ends
-        // the app as before: the click-through minimap must not outlive it.
+        // Closing the window asks first (src/shell/CloseAsk.tsx): close the
+        // app (every connection ends) or minimize it to the tray, waiting for
+        // the game ("Sair" on the tray icon ends it too). Without a tray icon,
+        // closing ends the app as before: the click-through minimap must not
+        // outlive it.
         .on_window_event(|window, event| {
             if window.label() != "main" {
                 return;
@@ -59,10 +61,7 @@ fn main() {
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } if startup::tray_up() => {
                     api.prevent_close();
-                    let _ = window.hide();
-                    if let Some(w) = window.app_handle().get_webview_window("main") {
-                        perf::webview_memory_low(&w, true);
-                    }
+                    let _ = window.emit_to("main", startup::CLOSE_ASKED_EVENT, ());
                 }
                 tauri::WindowEvent::Destroyed => window.app_handle().exit(0),
                 _ => {}
@@ -175,6 +174,8 @@ fn main() {
             startup::startup_get,
             startup::startup_set,
             startup::main_show,
+            startup::main_to_tray,
+            startup::app_quit,
             perf::webview_memory,
         ])
         .run(tauri::generate_context!())

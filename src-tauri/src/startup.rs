@@ -172,6 +172,25 @@ pub fn main_show(app: AppHandle) {
     show_main(&app);
 }
 
+/// Sent to the main window when it is asked to close: it asks the player
+/// (close everything, or minimize to the tray).
+pub const CLOSE_ASKED_EVENT: &str = "main-close-asked";
+
+/// "Minimizar" in the close question: hidden in the tray, connections kept.
+#[tauri::command]
+pub fn main_to_tray(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+        crate::perf::webview_memory_low(&w, true);
+    }
+}
+
+/// "Fechar" in the close question: the app ends, and every connection with it.
+#[tauri::command]
+pub fn app_quit(app: AppHandle) {
+    app.exit(0);
+}
+
 /// The tray icon: click or "Abrir" shows the window, "Sair" closes the app.
 pub fn add_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Abrir o Tarkov MoA", true, None::<&str>)?;

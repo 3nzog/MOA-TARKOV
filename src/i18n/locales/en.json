@@ -902,7 +902,14 @@
     "minimize": "Minimize",
     "maximize": "Maximize",
     "restore": "Restore",
-    "close": "Close"
+    "close": "Close",
+    "closeAsk": {
+      "title": "Close Tarkov MoA?",
+      "body": "Closing ends every connection: party, linked PC and phone. Minimized, it stays in the tray (next to the Windows clock) and keeps them.",
+      "tray": "Minimize",
+      "quit": "Close",
+      "cancel": "Cancel"
+    }
   },
   "prices": {
     "title": "Prices",

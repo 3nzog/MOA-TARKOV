@@ -8,6 +8,7 @@ import { SquadProvider } from './squad/SquadContext';
 import { LinkProvider } from './link/LinkProvider';
 import { PairingProvider } from './link/PairingProvider';
 import { useWebviewMemory } from './app/webviewMemory';
+import CloseAsk from './shell/CloseAsk';
 // The thermal look, after every component's own stylesheet (imported above through App).
 import './ui/thermal.css';
 
@@ -51,6 +52,7 @@ export default function MainWindow() {
       <SquadProvider>
         <PairingProvider>
           <Main />
+          <CloseAsk />
         </PairingProvider>
       </SquadProvider>
     </LinkProvider>

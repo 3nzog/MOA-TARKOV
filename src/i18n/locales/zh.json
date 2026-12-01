@@ -902,7 +902,14 @@
     "minimize": "最小化",
     "maximize": "最大化",
     "restore": "还原",
-    "close": "关闭"
+    "close": "关闭",
+    "closeAsk": {
+      "title": "关闭 Tarkov MoA？",
+      "body": "关闭会断开所有连接：小队、已关联的电脑和手机。最小化后它会留在托盘（Windows 时钟旁）并保持连接。",
+      "tray": "最小化",
+      "quit": "关闭",
+      "cancel": "取消"
+    }
   },
   "prices": {
     "title": "价格",

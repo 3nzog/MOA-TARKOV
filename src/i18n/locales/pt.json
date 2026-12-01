@@ -902,7 +902,14 @@
     "minimize": "Minimizar",
     "maximize": "Maximizar",
     "restore": "Restaurar",
-    "close": "Fechar"
+    "close": "Fechar",
+    "closeAsk": {
+      "title": "Fechar o Tarkov MoA?",
+      "body": "Fechar encerra todas as conexões: party, PC vinculado e celular. Minimizado, ele fica na bandeja (perto do relógio do Windows) e continua conectado.",
+      "tray": "Minimizar",
+      "quit": "Fechar",
+      "cancel": "Cancelar"
+    }
   },
   "prices": {
     "title": "Preços",

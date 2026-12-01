@@ -902,7 +902,14 @@
     "minimize": "最小化",
     "maximize": "最大化",
     "restore": "元に戻す",
-    "close": "閉じる"
+    "close": "閉じる",
+    "closeAsk": {
+      "title": "Tarkov MoA を閉じますか？",
+      "body": "閉じるとすべての接続（パーティー、リンクした PC、スマホ）が切れます。最小化するとトレイ（Windows の時計の近く）に残り、接続を保ちます。",
+      "tray": "最小化",
+      "quit": "閉じる",
+      "cancel": "キャンセル"
+    }
   },
   "prices": {
     "title": "価格",
