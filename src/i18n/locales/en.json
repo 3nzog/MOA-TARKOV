@@ -1153,6 +1153,24 @@
       "help": "With this tab open, take screenshots of your stash or inventory: the cartridges on them come here, by caliber, the best one first against the armour class picked above (goes through first, then penetration, then damage). Several screenshots add up.",
       "clear": "Clear",
       "best": "Best"
+    },
+    "buy": {
+      "all": "All",
+      "can": "Can buy ({{count}})",
+      "cannot": "Can't ({{count}})",
+      "yes": "Can buy",
+      "lockedHeader": "Can't buy yet",
+      "help": "From your loyalty levels (weapon bench) or, without them, your level; the quests that unlock a cartridge count. A flea market screenshot wins: what the game shows as PURCHASE or LOCKED is kept for 3 days.",
+      "fromScreen": "Seen on your market screenshot",
+      "estimate": "Estimated from your levels",
+      "why": {
+        "loyalty": "{{trader}} LL{{n}}",
+        "quest": "{{trader}}: quest {{quest}}",
+        "flea": "Flea at level {{n}}",
+        "noFlea": "Not on the flea, no trader",
+        "notSold": "Nobody sells it",
+        "screen": "Locked in game"
+      }
     }
   },
   "mapCard": {

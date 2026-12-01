@@ -280,6 +280,11 @@ function App() {
           setRailSection('ballistics');
         })
         .catch(() => undefined);
+      // A market list also says which cartridges you can buy (COMPRAR / FECHADO).
+      void import('./ballistics/screenAmmo')
+        .then((m) => Promise.all([m.ammoBuyOnScreen(text), import('./ballistics/buyable')]))
+        .then(([found, b]) => alive && b.rememberBuyStatus(found))
+        .catch(() => undefined);
     })
       .then((u) => {
         if (alive) un = u;
@@ -1265,7 +1270,14 @@ function App() {
               </Suspense>
             ) : (
               <Suspense fallback={<Spinner size="md" />}>
-                <BallisticsPanel onClose={closePage} fromScreen={screenAmmo} onClearScreen={() => setScreenAmmo(null)} />
+                <BallisticsPanel
+                  onClose={closePage}
+                  fromScreen={screenAmmo}
+                  onClearScreen={() => setScreenAmmo(null)}
+                  playerLevel={quests.progress.levelSet ? quests.progress.playerLevel : null}
+                  taskDone={taskDone}
+                  taskName={(id) => quests.tasks.find((q) => q.id === id)?.name ?? null}
+                />
               </Suspense>
             )}
           </main>

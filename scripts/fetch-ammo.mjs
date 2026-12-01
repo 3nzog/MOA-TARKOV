@@ -4,6 +4,10 @@
 //   ammo     every cartridge: caliber, damage, penetration, armor damage,
 //            fragmentation, speed, tracer, pellets, bleed, accuracy and recoil
 //   weapons  every gun's caliber and the cartridges it accepts
+//   buy      each cartridge's trader offers: [trader, loyalty level, price RUB,
+//            quest that unlocks it or 0] (what you can buy, src/ballistics/buyable.ts)
+//   traders  each trader's loyalty levels and the player level they need
+//   fleaMinLevel  the player level that opens the flea market
 //
 // Names come from data/snapshot/progression-<lang>.json (already bundled);
 // prices from prices.json. Same outage-vs-defect contract as the other
@@ -50,13 +54,17 @@ function compact(obj) {
 }
 
 async function main() {
-  const json = await fetchJson('regular/items');
+  const [json, tradersJson] = await Promise.all([fetchJson('regular/items'), fetchJson('regular/traders')]);
   const items = json?.data?.items;
+  const tradersRaw = tradersJson?.data?.traders ?? tradersJson?.data;
+  if (!tradersRaw || typeof tradersRaw !== 'object') throw new Error('unexpected shape for traders');
+  const traderMap = Array.isArray(tradersRaw) ? Object.fromEntries(tradersRaw.map((t) => [t.id, t])) : tradersRaw;
   if (!items || typeof items !== 'object') throw new Error('unexpected shape for items');
   const list = Array.isArray(items) ? items : Object.values(items);
 
   const ammo = {};
   const weapons = {};
+  const buy = {};
   for (const it of list) {
     const p = it?.properties;
     if (!p || typeof it.id !== 'string') continue;
@@ -76,6 +84,10 @@ async function main() {
         rec: r(num(p.recoilModifier)),
         g: (it.types ?? []).includes('grenade') || p.ammoType === 'grenade' ? true : undefined,
       });
+      const offers = (Array.isArray(it.buyFromTrader) ? it.buyFromTrader : [])
+        .filter((o) => traderMap[o?.trader] && num(o.priceRUB ?? o.price))
+        .map((o) => [o.trader, num(o.minTraderLevel) ?? 1, Math.round(num(o.priceRUB ?? o.price)), typeof o.taskUnlock === 'string' ? o.taskUnlock : 0]);
+      if (offers.length) buy[it.id] = offers;
     } else if (p.propertiesType === 'ItemPropertiesWeapon' && Array.isArray(p.allowedAmmo) && p.allowedAmmo.length) {
       weapons[it.id] = { c: typeof p.caliber === 'string' ? p.caliber : '', ammo: p.allowedAmmo.filter((a) => typeof a === 'string') };
     }
@@ -87,7 +99,11 @@ async function main() {
   for (const w of Object.values(weapons)) w.ammo = w.ammo.filter((a) => ammo[a]);
 
   await mkdir(OUT_DIR, { recursive: true });
-  const out = JSON.stringify({ generatedAt: new Date().toISOString(), ammo, weapons });
+  const traders = Object.values(traderMap)
+    .filter((t) => typeof t?.id === 'string' && Array.isArray(t.levels))
+    .map((t) => ({ id: t.id, levels: t.levels.map((l) => [l.level, l.requiredPlayerLevel ?? 0]) }));
+  const fleaMinLevel = num(json.data.fleaMarket?.minPlayerLevel) ?? 15;
+  const out = JSON.stringify({ generatedAt: new Date().toISOString(), fleaMinLevel, traders, ammo, weapons, buy });
   await writeFile(resolve(OUT_DIR, 'ammo.json'), out + '\n', 'utf8');
   console.log(`ammo.json: ${nAmmo} cartridges, ${nWeapons} weapons (${(Buffer.byteLength(out) / 1024).toFixed(1)} KB)`);
 }

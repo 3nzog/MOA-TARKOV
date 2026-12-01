@@ -1153,6 +1153,24 @@
       "help": "Com esta aba aberta, tire prints do seu estoque ou inventário: as balas que aparecem neles vêm pra cá, por calibre, a melhor primeiro contra a classe de colete escolhida acima (atravessa primeiro, depois penetração, depois dano). Vários prints se somam.",
       "clear": "Limpar",
       "best": "Melhor"
+    },
+    "buy": {
+      "all": "Todas",
+      "can": "Dá pra comprar ({{count}})",
+      "cannot": "Não dá ({{count}})",
+      "yes": "Dá pra comprar",
+      "lockedHeader": "Não dá pra comprar agora",
+      "help": "Pelos seus níveis de lealdade (bancada de armas) ou, sem eles, pelo seu nível; as missões que liberam a bala contam. Um print do Mercado vale mais: o que o jogo mostra como COMPRAR ou FECHADO fica guardado por 3 dias.",
+      "fromScreen": "Visto no seu print do Mercado",
+      "estimate": "Estimado pelos seus níveis",
+      "why": {
+        "loyalty": "{{trader}} LL{{n}}",
+        "quest": "{{trader}}: missão {{quest}}",
+        "flea": "Mercado no nível {{n}}",
+        "noFlea": "Fora do Mercado e sem comerciante",
+        "notSold": "Ninguém vende",
+        "screen": "Fechado no jogo"
+      }
     }
   },
   "mapCard": {

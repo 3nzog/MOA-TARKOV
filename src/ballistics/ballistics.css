@@ -217,3 +217,22 @@
   font-size: 11px;
   font-weight: 800;
 }
+
+/* Can you buy it now (buyable.ts): green tick, or a lock with why not. */
+.bl-buy-filter { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
+.bl-buy-filter + .bl-toggle { margin-left: 0; }
+.bl-buy small { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
+.bl-buy__icon { flex: none; }
+.bl-buy.is-can .bl-buy__icon { color: var(--success, #4fd18b); }
+.bl-buy.is-cannot .bl-buy__icon { color: var(--danger); }
+.bl-buy.is-cannot small { color: var(--danger); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.bl-buy__shot { opacity: 0.7; }
+.bl-table tr.is-cannot td:not(.bl-buy) { opacity: 0.5; }
+.bl-table tr.bl-divider td {
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-caption);
+  text-transform: uppercase;
+  letter-spacing: var(--track-label);
+  color: var(--danger);
+  background: var(--danger-soft);
+}

@@ -3,14 +3,15 @@
 // speed, how it does against each armor class, and the flea price — plus a
 // penetration × damage chart. A screenshot of the flea market's ammo list
 // opens it on the cartridges that were on screen.
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Camera, Crown, CurrencyCircleDollar, MagnifyingGlass, Trash, X } from '@phosphor-icons/react';
+import { Camera, CheckCircle, Crown, CurrencyCircleDollar, LockSimple, MagnifyingGlass, Trash, X } from '@phosphor-icons/react';
 import { Button, HelpTip, IconButton, Input, Segmented, Spinner, Toggle } from '../ui';
 import { loadLocale, loadPrices, type Price } from '../prices/usePriceScan';
 import { itemIcon } from '../gunsmith/data';
 import { useTraderLevels } from '../gunsmith/availability';
 import { ammoFor, bestValue, caliberLabel, classEffect, loadAmmoData, rankOwned, roundPrice, search, type ValuePick, type AmmoData, type AmmoStats, type Names, type SearchHit } from './data';
+import { accessFrom, buyable, screenStatus, useScreenBuyStatus, type Buyable } from './buyable';
 import '../gunsmith/gunsmith.css';
 import './ballistics.css';
 
@@ -27,9 +28,16 @@ export interface BallisticsPanelProps {
   fromScreen?: string[] | null;
   /** Forgets the cartridges read from screenshots. */
   onClearScreen?: () => void;
+  /** Your level (null: not set), for the loyalty levels and the flea it opens. */
+  playerLevel?: number | null;
+  /** A quest done (some trader offers open with one). */
+  taskDone?: (id: string) => boolean;
+  taskName?: (id: string) => string | null;
 }
 
-export default function BallisticsPanel({ onClose, fromScreen, onClearScreen }: BallisticsPanelProps) {
+type BuyFilter = 'all' | 'can' | 'cannot';
+
+export default function BallisticsPanel({ onClose, fromScreen, onClearScreen, playerLevel = null, taskDone, taskName }: BallisticsPanelProps) {
   const { t, i18n } = useTranslation();
   const [data, setData] = useState<AmmoData | null>(null);
   const [names, setNames] = useState<Names | null>(null);
@@ -43,6 +51,9 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen }: 
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'p', desc: true });
   const [hideTracers, setHideTracers] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
+  const [buyFilter, setBuyFilter] = useState<BuyFilter>('all');
+  // What the market screenshots said (COMPRAR / FECHADO), still fresh.
+  const screenSaid = useScreenBuyStatus();
   /** Armor class of the target, for the best-value pick. */
   const [target, setTarget] = useState(4);
 
@@ -86,9 +97,23 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen }: 
   const short = (id: string) => names?.[id]?.[1] ?? name(id);
   const priceInfo = (id: string) => roundPrice(prices[id], levels);
 
+  // Can you buy each cartridge now: your levels (or the estimate from your
+  // level), the quests, the flea; a market screenshot overrides.
+  const buyOf = useMemo(() => {
+    const out = new Map<string, Buyable>();
+    if (!data) return out;
+    const access = accessFrom(data, saved, playerLevel, taskDone ?? null);
+    const said = screenStatus(screenSaid);
+    for (const id of Object.keys(data.ammo)) out.set(id, buyable(id, data, prices[id], access, said[id]));
+    return out;
+  }, [data, saved, playerLevel, taskDone, prices, screenSaid]);
+
   const rows = useMemo(() => {
     if (!data || !pick) return [];
-    const list = ammoFor(pick, data).filter((id) => !hideTracers || !data.ammo[id].t);
+    const canBuy = (id: string) => buyOf.get(id)?.can ?? true;
+    const list = ammoFor(pick, data).filter(
+      (id) => (!hideTracers || !data.ammo[id].t) && (buyFilter === 'all' || canBuy(id) === (buyFilter === 'can')),
+    );
     const val = (id: string): number | string => {
       const a = data.ammo[id];
       switch (sort.key) {
@@ -103,12 +128,15 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen }: 
       }
     };
     return list.sort((x, y) => {
+      // What you can buy first; then the chosen column.
+      const g = Number(canBuy(y)) - Number(canBuy(x));
+      if (g !== 0) return g;
       const a = val(x);
       const b = val(y);
       const c = typeof a === 'string' ? a.localeCompare(String(b)) : a - (b as number);
       return sort.desc ? -c : c;
     });
-  }, [data, pick, sort, hideTracers, names, prices, levels]);
+  }, [data, pick, sort, hideTracers, names, prices, levels, buyFilter, buyOf]);
 
   // Best value against the target's armor: among the list, and among the
   // cartridges on the market screenshot when there is one.
@@ -116,16 +144,41 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen }: 
     if (!data) return null;
     // Only what you can buy now counts.
     const priceOf = (id: string) => {
-      const r = roundPrice(prices[id], levels);
-      return r.locked ? 0 : r.price;
+      const b = buyOf.get(id);
+      return b?.can && b.via ? b.via.price : 0;
     };
     const onScreen = rows.filter((id) => seen.has(id));
     return {
       all: bestValue(rows, data, priceOf, target),
       screen: onScreen.length > 0 ? bestValue(onScreen, data, priceOf, target).through : null,
     };
-  }, [data, rows, prices, target, seen, levels]);
+  }, [data, rows, target, seen, buyOf]);
   const bestId = value?.all.through?.id ?? null;
+  // How many of the pick's cartridges you can buy and how many not (tracers filter aside).
+  const buyCount = useMemo(() => {
+    const all = data && pick ? ammoFor(pick, data).filter((id) => !hideTracers || !data.ammo[id].t) : [];
+    const can = all.filter((id) => buyOf.get(id)?.can ?? true).length;
+    return { can, cannot: all.length - can };
+  }, [data, pick, hideTracers, buyOf]);
+  const firstLocked = buyFilter === 'all' ? rows.findIndex((id) => buyOf.get(id)?.can === false) : -1;
+  const whyText = (b: Buyable): string => {
+    const w = b.why;
+    if (!w) return '';
+    switch (w.kind) {
+      case 'loyalty':
+        return t('ballistics.buy.why.loyalty', { trader: traders[w.trader] ?? '', n: w.level });
+      case 'quest':
+        return t('ballistics.buy.why.quest', { trader: traders[w.trader] ?? '', quest: taskName?.(w.task) ?? '?' });
+      case 'flea':
+        return t('ballistics.buy.why.flea', { n: w.level });
+      case 'noFlea':
+        return t('ballistics.buy.why.noFlea');
+      case 'notSold':
+        return t('ballistics.buy.why.notSold');
+      default:
+        return t('ballistics.buy.why.screen');
+    }
+  };
   // The cartridges you have (your screenshots), best first against the target's armour.
   const owned = useMemo(() => (data && fromScreen?.length ? rankOwned(fromScreen, data, target) : []), [data, fromScreen, target]);
 
@@ -214,6 +267,18 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen }: 
                   </span>
                 )}
               </div>
+            </div>
+            <div className="bl-buy-filter">
+              <Segmented
+                options={[
+                  { id: 'all', label: t('ballistics.buy.all') },
+                  { id: 'can', label: t('ballistics.buy.can', { count: buyCount.can }) },
+                  { id: 'cannot', label: t('ballistics.buy.cannot', { count: buyCount.cannot }) },
+                ]}
+                value={buyFilter}
+                onChange={(id) => setBuyFilter(id as BuyFilter)}
+              />
+              <HelpTip>{t('ballistics.buy.help')}</HelpTip>
             </div>
             <label className="bl-toggle">
               <Toggle checked={hideTracers} onChange={setHideTracers} size="sm" label={t('ballistics.hideTracers')} />
@@ -314,13 +379,22 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen }: 
                 </tr>
               </thead>
               <tbody>
-                {rows.map((id) => {
+                {rows.map((id, i) => {
                   const a = data.ammo[id];
                   const p = priceInfo(id);
+                  const b = buyOf.get(id);
+                  const locked = b?.can === false;
                   return (
+                    <Fragment key={id}>
+                    {i === firstLocked && (
+                      <tr className="bl-divider">
+                        <td colSpan={7 + CLASSES.length}>
+                          <LockSimple weight="fill" /> {t('ballistics.buy.lockedHeader')}
+                        </td>
+                      </tr>
+                    )}
                     <tr
-                      key={id}
-                      className={`${hover === id ? 'is-hover' : ''}${seen.has(id) ? ' is-seen' : ''}`}
+                      className={`${hover === id ? 'is-hover' : ''}${seen.has(id) ? ' is-seen' : ''}${locked ? ' is-cannot' : ''}`}
                       onMouseEnter={() => setHover(id)}
                       onMouseLeave={() => setHover(null)}
                     >
@@ -350,15 +424,30 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen }: 
                           </td>
                         );
                       })}
-                      <td className={`bl-num bl-price${p.locked ? ' is-locked' : ''}`}>
-                        {p.price > 0 ? `${p.price.toLocaleString(i18n.language)} ₽` : '—'}
-                        {p.source && (
+                      {b && !locked ? (
+                        <td className="bl-num bl-price bl-buy is-can" title={b.fromScreen ? t('ballistics.buy.fromScreen') : t('ballistics.buy.estimate')}>
+                          {b.via ? `${b.via.price.toLocaleString(i18n.language)} ₽` : p.price > 0 ? `${p.price.toLocaleString(i18n.language)} ₽` : '—'}
                           <small>
-                            {p.source === 'flea' ? t('ballistics.flea') : `${traders[p.trader ?? ''] ?? ''} ${t('ballistics.ll', { n: p.level ?? 1 })}`}
+                            <CheckCircle weight="fill" className="bl-buy__icon" />{' '}
+                            {b.via?.kind === 'flea'
+                              ? t('ballistics.flea')
+                              : b.via
+                                ? `${traders[b.via.trader] ?? ''} ${t('ballistics.ll', { n: b.via.level })}`
+                                : t('ballistics.buy.yes')}
+                            {b.fromScreen && <Camera className="bl-buy__shot" />}
                           </small>
-                        )}
-                      </td>
+                        </td>
+                      ) : (
+                        <td className="bl-num bl-price bl-buy is-cannot" title={b?.fromScreen ? t('ballistics.buy.fromScreen') : t('ballistics.buy.estimate')}>
+                          {p.price > 0 ? `${p.price.toLocaleString(i18n.language)} ₽` : '—'}
+                          <small>
+                            <LockSimple weight="fill" className="bl-buy__icon" /> {b ? whyText(b) : ''}
+                            {b?.fromScreen && <Camera className="bl-buy__shot" />}
+                          </small>
+                        </td>
+                      )}
                     </tr>
+                    </Fragment>
                   );
                 })}
               </tbody>

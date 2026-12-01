@@ -1153,6 +1153,24 @@
       "help": "Con esta pestaña abierta, haz capturas de tu alijo o inventario: los cartuchos que aparecen vienen aquí, por calibre, el mejor primero contra la clase de blindaje elegida arriba (atraviesa primero, luego penetración, luego daño). Varias capturas se suman.",
       "clear": "Borrar",
       "best": "Mejor"
+    },
+    "buy": {
+      "all": "Todas",
+      "can": "Se puede comprar ({{count}})",
+      "cannot": "No se puede ({{count}})",
+      "yes": "Se puede comprar",
+      "lockedHeader": "Aún no se puede comprar",
+      "help": "Según tus niveles de lealtad (banco de armas) o, sin ellos, tu nivel; cuentan las misiones que desbloquean la munición. Una captura del mercado manda: lo que el juego muestra como COMPRAR o BLOQUEADO se guarda 3 días.",
+      "fromScreen": "Visto en tu captura del mercado",
+      "estimate": "Estimado por tus niveles",
+      "why": {
+        "loyalty": "{{trader}} NL{{n}}",
+        "quest": "{{trader}}: misión {{quest}}",
+        "flea": "Mercado al nivel {{n}}",
+        "noFlea": "Fuera del mercado y sin comerciante",
+        "notSold": "Nadie la vende",
+        "screen": "Bloqueada en el juego"
+      }
     }
   },
   "mapCard": {

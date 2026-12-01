@@ -1,6 +1,7 @@
 // Ballistics: every cartridge's numbers and the guns that fire it
 // (data/snapshot/ammo.json, from tarkov.dev; names and prices from the other
 // bundled snapshots). Pure helpers here; the panel is BallisticsPanel.tsx.
+import type { BuyData } from './buyable';
 
 export interface AmmoStats {
   /** Caliber id ("Caliber556x45NATO"). */
@@ -19,7 +20,7 @@ export interface AmmoStats {
   g?: boolean; // grenade / launcher round
 }
 
-export interface AmmoData {
+export interface AmmoData extends BuyData {
   generatedAt: string;
   ammo: Record<string, AmmoStats>;
   weapons: Record<string, { c: string; ammo: string[] }>;
@@ -27,7 +28,7 @@ export interface AmmoData {
 
 let dataPromise: Promise<AmmoData> | null = null;
 export function loadAmmoData(): Promise<AmmoData> {
-  dataPromise ??= import('../../data/snapshot/ammo.json').then((m) => (m as { default: AmmoData }).default);
+  dataPromise ??= import('../../data/snapshot/ammo.json').then((m) => (m as unknown as { default: AmmoData }).default);
   return dataPromise;
 }
 
