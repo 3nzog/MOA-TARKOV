@@ -49,6 +49,25 @@ export const MAX_STOPS: Record<RouteGoal, number | undefined> = { quests: undefi
 const ON_WAY_S = 25;
 const ON_WAY_MAX = 12;
 
+// "Nobody" as one shared value (never mutated): the same object on every
+// render, so nothing downstream (and no new plan) runs for it again.
+const NO_FIXES: Point[] = [];
+const NO_MATES: RouteWho[] = [];
+const NO_MATE_STATES: Record<string, DerivedQuestState> = {};
+
+/** To the centimetre: positions compare by value, free of float noise, and still sit right under their markers. */
+const cm = (v: number) => Math.round(v * 100) / 100;
+/** Fixes as text, to the centimetre: the same text is the same fixes. */
+const fixesKey = (points: Point[]) => points.map((p) => `${cm(p.x)},${cm(p.z)}`).join(';');
+/** The fixes back from their text (the one shared empty list for none). */
+function fixesFromKey(key: string): Point[] {
+  if (!key) return NO_FIXES;
+  return key.split(';').map((s) => {
+    const [x, z] = s.split(',');
+    return { x: Number(x), z: Number(z) };
+  });
+}
+
 /** The squad as the route needs it (a subset of the squad context). */
 export interface RouteSquad {
   inSquad: boolean;
@@ -191,15 +210,15 @@ export function useRaidRoute(o: Options): RaidRoute {
 
   const { squad, mapId, pois, tierOf } = o;
   const party = prefs.party && squad.inSquad;
-  const mates = useMemo<RouteWho[]>(
-    () =>
-      party
-        ? squad.members
-            .filter((m) => m.id !== squad.selfId && !squad.hiddenQuests[m.id] && o.mateStates[m.id])
-            .map((m) => ({ id: m.id, name: m.name, color: hexForColorId(m.colorId) }))
-        : [],
-    [party, squad.members, squad.selfId, squad.hiddenQuests, o.mateStates],
-  );
+  // Squadmates' quests count only with party on: off, their updates change nothing here.
+  const mateStates = party ? o.mateStates : NO_MATE_STATES;
+  const mates = useMemo<RouteWho[]>(() => {
+    if (!party) return NO_MATES;
+    const list = squad.members
+      .filter((m) => m.id !== squad.selfId && !squad.hiddenQuests[m.id] && mateStates[m.id])
+      .map((m) => ({ id: m.id, name: m.name, color: hexForColorId(m.colorId) }));
+    return list.length > 0 ? list : NO_MATES;
+  }, [party, squad.members, squad.selfId, squad.hiddenQuests, mateStates]);
   const self = useMemo<RouteWho>(
     () => ({ id: squad.selfId ?? 'self', name: o.selfName, color: o.selfColor }),
     [squad.selfId, o.selfName, o.selfColor],
@@ -208,9 +227,9 @@ export function useRaidRoute(o: Options): RaidRoute {
   const questStops = useMemo(() => {
     if (!mapId || !o.own) return [];
     const lists = [{ who: self, objectives: o.own.availableObjectivesByMap[mapId] ?? [] }];
-    for (const m of mates) lists.push({ who: m, objectives: o.mateStates[m.id]?.availableObjectivesByMap[mapId] ?? [] });
+    for (const m of mates) lists.push({ who: m, objectives: mateStates[m.id]?.availableObjectivesByMap[mapId] ?? [] });
     return buildStops(mapId, lists);
-  }, [mapId, o.own, o.mateStates, mates, self]);
+  }, [mapId, o.own, mateStates, mates, self]);
 
   const mapLoot = useMemo(() => (data?.loot && mapId ? lootForMap(data.loot, mapId) : null), [data, mapId]);
   const labels = mapId && data ? data.labels[mapId] ?? data.labels[canonicalMapId(mapId)] : undefined;
@@ -245,16 +264,19 @@ export function useRaidRoute(o: Options): RaidRoute {
     [startedAt, now],
   );
   const own = o.playerPos && fresh(o.playerPos.ts) ? o.playerPos : null;
-  const mateFixes = useMemo<Point[]>(() => {
+  // The squad's fixes, by content: a message that moves nobody (and any with
+  // party off) leaves the very same list, so nothing after it runs again.
+  const mateFixesKey = useMemo(() => {
+    if (!party || !mapId) return '';
+    const here = canonicalMapId(mapId);
     const out: Point[] = [];
-    if (party && mapId) {
-      for (const m of mates) {
-        const p = squad.positions[m.id];
-        if (p && canonicalMapId(p.payload.mapId) === canonicalMapId(mapId) && fresh(p.ts)) out.push({ x: p.payload.x, z: p.payload.z });
-      }
+    for (const m of mates) {
+      const p = squad.positions[m.id];
+      if (p && canonicalMapId(p.payload.mapId) === here && fresh(p.ts)) out.push({ x: p.payload.x, z: p.payload.z });
     }
-    return out;
+    return fixesKey(out);
   }, [fresh, party, mapId, mates, squad.positions]);
+  const mateFixes = useMemo(() => fixesFromKey(mateFixesKey), [mateFixesKey]);
   const fixes = useMemo<Point[]>(() => (own ? [{ x: own.x, z: own.z }, ...mateFixes] : mateFixes), [own, mateFixes]);
 
   // Stops someone walked up to count as done for the rest of the raid (only
@@ -267,7 +289,11 @@ export function useRaidRoute(o: Options): RaidRoute {
   // The route always leaves from where you are now (your latest screenshot).
   const { picked, pickedAt } = current;
   const from = useMemo(() => routeStart(own, picked && { at: picked, ts: pickedAt }, mateFixes), [own, picked, pickedAt, mateFixes]);
-  const start = from?.point ?? null;
+  // The start by value: a new screenshot on the same spot, or a squad message
+  // that leaves it where it was, is the same start, and the plan stays.
+  const startX = from ? cm(from.point.x) : null;
+  const startZ = from ? cm(from.point.z) : null;
+  const start = useMemo<Point | null>(() => (startX === null || startZ === null ? null : { x: startX, z: startZ }), [startX, startZ]);
   const startSource = from?.source ?? null;
   const startTs = from?.ts ?? null;
   const startAge = startTs === null ? null : Math.max(0, Math.floor((now - startTs) / 60_000));

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { CheckCircle, Info, WarningCircle, XCircle, X } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import IconButton from './IconButton';
@@ -23,11 +23,18 @@ const ICONS = {
 /** Bottom-center toast. Auto-dismisses; colored left edge per variant. */
 export default function Toast({ message, onDismiss, variant = 'info', duration = 6000 }: ToastProps) {
   const { t } = useTranslation();
+  // The countdown restarts only for a new message: the latest onDismiss is read
+  // when it ends, so a parent passing a new function on every render cannot
+  // keep the toast up forever.
+  const dismiss = useRef(onDismiss);
+  useEffect(() => {
+    dismiss.current = onDismiss;
+  });
   useEffect(() => {
     if (!message || duration <= 0) return;
-    const t = setTimeout(onDismiss, duration);
-    return () => clearTimeout(t);
-  }, [message, duration, onDismiss]);
+    const id = setTimeout(() => dismiss.current(), duration);
+    return () => clearTimeout(id);
+  }, [message, duration]);
 
   if (!message) return null;
   const Icon = ICONS[variant];

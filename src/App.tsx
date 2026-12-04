@@ -60,7 +60,7 @@ import { useCloud } from './net/cloud';
 import { useScavTimer } from './scav/scavTimer';
 import ScavChip from './scav/ScavChip';
 import RaidSideAsk from './scav/RaidSideAsk';
-import { reqLabels, useExitReqs } from './map/extractReqs';
+import { oncePerPoi, reqLabels, useExitReqs } from './map/extractReqs';
 import { exitBadges, exitBadgesHtml } from './map/exitBadges';
 import { bossList } from './route/describe';
 import { useHideoutAlarms, type HideoutTimer } from './hideout/timers';
@@ -153,6 +153,8 @@ const EMPTY_OBJECTIVES: never[] = [];
 function App() {
   const { t } = useTranslation();
   const [toast, setToast] = useState<string | null>(null);
+  // Stable: a new function each render would restart the toast's countdown.
+  const dismissToast = useCallback(() => setToast(null), []);
   const [railSection, setRailSection] = useState<RailSection | null>('quests');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [artOpen, setArtOpen] = useState(false);
@@ -233,9 +235,6 @@ function App() {
   const panelToastTimer = useRef<number | undefined>(undefined);
   // A screenshot of the game's Tasks screen marks the listed active quests the logs missed.
   useQuestScreen({ tasks: quests.tasks, progress: quests.progress, setProgress: quests.setProgress, notify: setToast });
-  // Planner → Market → "Best time to sell": the app writes prices down on its
-  // own, every half hour, also hidden in the tray.
-  usePriceRecorder(typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window);
   const priceScan = usePriceScan(
     () => extractSkipUntil.current,
     () => window.clearTimeout(panelToastTimer.current),
@@ -422,6 +421,9 @@ function App() {
     },
     [liveRaid, setHistory],
   );
+  // Planner → Market → "Best time to sell": the app writes prices down on its
+  // own, once an hour, also hidden in the tray, but never during a raid.
+  usePriceRecorder(!liveRaid && typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window);
 
   // The O+O list counts only for the raid and map it was read on.
   const panelMatch = useMemo(() => {
@@ -809,10 +811,12 @@ function App() {
   // when it changes (the party's positions already go in the state, as mates).
   // What each exit asks for (paracord, flare, a code note…), from the wiki's table.
   const exitReqsOf = useExitReqs(selectedMapId);
+  // Both answers are worked out once per POI (the map asks on every render),
+  // again when the wiki rows, the exits' names or the language change.
   const describePoi = useMemo(
     () =>
       exitReqsOf
-        ? (p: Poi) => {
+        ? oncePerPoi((p: Poi) => {
             if (p.category === 'boss') {
               const here = (p.meta as { here?: { name: string; chance: number }[] } | undefined)?.here ?? [];
               return here.length > 0 ? t('route.bosses.here', { list: bossList(here) }) : null;
@@ -823,7 +827,7 @@ function App() {
             // No wiki row for it: the data's own note stays.
             if (!reqs) return null;
             return [faction, ...reqLabels(reqs, t)].filter(Boolean).join(' · ');
-          }
+          })
         : undefined,
     [exitReqsOf, exitAliases, t],
   );
@@ -831,10 +835,11 @@ function App() {
   const exitBadgesOf = useMemo(
     () =>
       exitReqsOf
-        ? (p: Poi) =>
+        ? oncePerPoi((p: Poi) =>
             p.category === 'extract'
               ? exitBadgesHtml(exitBadges(exitReqsOf([...(exitAliases[p.id] ?? []), p.label])), (tag, arg) => t(`exitReq.${tag}`, { arg }))
-              : null
+              : null,
+          )
         : undefined,
     [exitReqsOf, exitAliases, t],
   );
@@ -1039,7 +1044,7 @@ function App() {
       <LinkRequestDialog />
       <PairDialog />
       {showIntro && <GlassIntro onDone={() => setShowIntro(false)} />}
-      <Toast message={toast} onDismiss={() => setToast(null)} />
+      <Toast message={toast} onDismiss={dismissToast} />
       {priceScan.result && !onMarketTab && <PriceScanCard result={priceScan.result} onClose={priceScan.clear} uses={itemUses} />}
       <div
         className={`shell shell--${settings.railSide}${compact.compact ? ' shell--compact' : ''}${pageOpen ? ' shell--page' : ''}`}

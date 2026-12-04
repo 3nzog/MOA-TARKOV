@@ -12,6 +12,7 @@
 // Previously we only tracked completions and inferred "available" from quest
 // prerequisites, which surfaced quests the player had never actually accepted.
 import type { TarkovTrackerProgress, TaskProgress } from '../api/types';
+import { safeSet } from '../util/safeStorage';
 
 const STORAGE_KEY = 'tc_local_progress_v1';
 
@@ -108,8 +109,10 @@ export function normalizeProgress(raw: unknown): LocalProgress {
   }
 }
 
+// Runs in an effect on every change: a full storage must not throw from there
+// (it would unmount the whole app). safeSet frees cache space first.
 export function saveProgress(p: LocalProgress): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(p));
+  safeSet(STORAGE_KEY, JSON.stringify(p));
 }
 
 function addId(list: string[], id: string): string[] {

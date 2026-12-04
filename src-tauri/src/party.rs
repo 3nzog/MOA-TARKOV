@@ -16,6 +16,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
@@ -462,7 +463,206 @@ const FIREWALL_RULES: [&str; 5] = [
 /// A phone rule that opens all of 8791-8799 (PowerShell; `{n}` is the rule's name).
 const PHONE_RANGE_CHECK: &str = "((Get-NetFirewallRule -DisplayName '{n}' -ErrorAction SilentlyContinue | Get-NetFirewallPortFilter).LocalPort -contains '8791-8799')";
 
+/// A "no" from the firewall is believed this long, then Windows is asked again.
+const FIREWALL_NO_FOR: Duration = Duration::from_secs(60);
+/// A "yes" noted by an earlier session is believed at a start this long...
+const FIREWALL_NOTE_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// ...and checked for real this long into the session, away from the start.
+const FIREWALL_RECHECK_AFTER: Duration = Duration::from_secs(5 * 60);
+/// The note, in the app's config folder: when the rules were last seen (Unix seconds).
+const FIREWALL_NOTE: &str = "firewall-ok-at";
+
+/// The last answer to "are MoA's firewall rules there?". Asking is a
+/// PowerShell of 9–11 s (5 s of CPU, 137 MB at its peak): the phone window
+/// asked every 3 s (3–4 of them running at once, ~1.6 cores) and every start
+/// asked once more. Now:
+/// - a yes holds for the session (only the player takes rules away; the
+///   connection test and the "open firewall" buttons always ask again);
+/// - a no is asked again at most once a minute;
+/// - one check at a time: whoever comes while one runs waits for its answer.
+struct FirewallCheck {
+    last: Mutex<Option<Answer>>,
+    one_at_a_time: Mutex<()>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Answer {
+    ok: bool,
+    /// When the check that gave it started.
+    asked: Instant,
+    /// Believed from an earlier session's note, not checked in this one yet.
+    noted: bool,
+}
+
+impl FirewallCheck {
+    const fn new() -> Self {
+        FirewallCheck { last: Mutex::new(None), one_at_a_time: Mutex::new(()) }
+    }
+
+    /// The answer still believed at `now`, if any.
+    fn believed(&self, now: Instant) -> Option<bool> {
+        let a = (*self.last.lock().unwrap())?;
+        (a.ok || now.saturating_duration_since(a.asked) < FIREWALL_NO_FOR).then_some(a.ok)
+    }
+
+    /// The believed answer, or a check when there is none.
+    fn get(&self, check: impl FnOnce() -> bool) -> bool {
+        if let Some(ok) = self.believed(Instant::now()) {
+            return ok;
+        }
+        let _one = self.one_at_a_time.lock().unwrap_or_else(|e| e.into_inner());
+        // Answered while this one waited for its turn.
+        if let Some(ok) = self.believed(Instant::now()) {
+            return ok;
+        }
+        self.run(check)
+    }
+
+    /// Asks Windows now, whatever is believed. Only a check that started
+    /// after this call (it got its turn first) answers for it.
+    fn fresh(&self, check: impl FnOnce() -> bool) -> bool {
+        let since = Instant::now();
+        let _one = self.one_at_a_time.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(a) = *self.last.lock().unwrap() {
+            if !a.noted && a.asked > since {
+                return a.ok;
+            }
+        }
+        self.run(check)
+    }
+
+    /// The caller holds `one_at_a_time`.
+    fn run(&self, check: impl FnOnce() -> bool) -> bool {
+        let asked = Instant::now();
+        let ok = check();
+        *self.last.lock().unwrap() = Some(Answer { ok, asked, noted: false });
+        ok
+    }
+
+    /// Believes a yes without asking (an earlier session's note), only while
+    /// nothing is known yet. True when it was taken.
+    fn trust(&self) -> bool {
+        let mut last = self.last.lock().unwrap();
+        if last.is_some() {
+            return false;
+        }
+        *last = Some(Answer { ok: true, asked: Instant::now(), noted: true });
+        true
+    }
+
+    /// Checks for real a yes taken on trust; None when a real check came
+    /// first (nothing left to confirm).
+    fn confirm(&self, check: impl FnOnce() -> bool) -> Option<bool> {
+        let _one = self.one_at_a_time.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.last.lock().unwrap().is_some_and(|a| a.noted) {
+            return None;
+        }
+        Some(self.run(check))
+    }
+
+    /// Forgets the answer: the next question asks Windows.
+    fn forget(&self) {
+        *self.last.lock().unwrap() = None;
+    }
+}
+
+/// MoA's own rules (party, link, phone at home).
+static FIREWALL: FirewallCheck = FirewallCheck::new();
+/// The phone's rule for Tailscale (map away from home).
+static REMOTE_RULE: FirewallCheck = FirewallCheck::new();
+
+fn note_dir() -> &'static OnceLock<PathBuf> {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    &DIR
+}
+
+fn unix_secs() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// A note written at `noted` (Unix seconds) is believed at `now` for
+/// FIREWALL_NOTE_FOR; never one from the future (a clock set back).
+fn note_believed(noted: Option<u64>, now: u64) -> bool {
+    noted.is_some_and(|at| at <= now && now - at < FIREWALL_NOTE_FOR.as_secs())
+}
+
+fn read_note(dir: &Path) -> Option<u64> {
+    std::fs::read_to_string(dir.join(FIREWALL_NOTE)).ok()?.trim().parse().ok()
+}
+
+/// Notes a yes for the next starts; a no removes the note.
+fn write_note(dir: &Path, ok: bool, now: u64) {
+    let path = dir.join(FIREWALL_NOTE);
+    if ok {
+        let _ = std::fs::create_dir_all(dir);
+        let _ = std::fs::write(path, now.to_string());
+    } else {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// The real check, and the note kept in step with it (once a folder is known).
+fn check_and_note() -> bool {
+    let ok = ask_windows_for_rules();
+    if let Some(dir) = note_dir().get() {
+        write_note(dir, ok, unix_secs());
+    }
+    ok
+}
+
+/// Whether MoA's firewall rules are in place: the believed answer, a
+/// PowerShell only when there is none (see FirewallCheck). Blocks: call it
+/// from a blocking thread.
+pub fn firewall_ok() -> bool {
+    FIREWALL.get(check_and_note)
+}
+
+/// `firewall_ok` for a start (the link server on every start of the game PC,
+/// the phone server): a yes an earlier session noted (within 7 days) is
+/// believed without a PowerShell, and checked for real 5 minutes later, away
+/// from the start. `config_dir` is where the note lives.
+pub fn firewall_ok_at_start(config_dir: Option<PathBuf>) -> bool {
+    if let Some(dir) = config_dir {
+        let _ = note_dir().set(dir);
+    }
+    let Some(dir) = note_dir().get() else { return firewall_ok() };
+    at_start(&FIREWALL, dir, unix_secs(), check_and_note, || {
+        net::log("firewall: liberado numa sessão anterior (confere de novo em 5 min)");
+        tauri::async_runtime::spawn(async {
+            tokio::time::sleep(FIREWALL_RECHECK_AFTER).await;
+            let confirmed = tauri::async_runtime::spawn_blocking(|| FIREWALL.confirm(check_and_note)).await;
+            if let Ok(Some(false)) = confirmed {
+                net::log("firewall: as regras do MoA não estão mais lá (a próxima abertura pede de novo)");
+            }
+        });
+    })
+}
+
+/// `firewall_ok_at_start` with the note in `dir`; `recheck` is called when a
+/// noted yes was taken on trust.
+fn at_start(fw: &FirewallCheck, dir: &Path, now: u64, check: impl FnOnce() -> bool, recheck: impl FnOnce()) -> bool {
+    let believed = note_believed(read_note(dir), now);
+    if believed && fw.trust() {
+        recheck();
+        return true;
+    }
+    let ok = fw.get(check);
+    // Heard before the folder was known (nothing noted then): noted now. A no
+    // is always a real answer; a yes taken on trust agrees with its note.
+    if ok != believed {
+        write_note(dir, ok, now);
+    }
+    ok
+}
+
+/// Asks Windows now whether MoA's rules are in place, whatever was believed
+/// (the connection test, the "open firewall" buttons). The answer is kept
+/// for the cheap checks above.
 pub fn firewall_rules_present() -> bool {
+    FIREWALL.fresh(check_and_note)
+}
+
+fn ask_windows_for_rules() -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -489,9 +689,18 @@ pub fn firewall_rules_present() -> bool {
 }
 
 /// The rule that lets the phone reach the map over Tailscale (TCP 8791 from
-/// 100.64.0.0/10 only). Checked apart from the others: it is only needed by
-/// whoever uses the map away from home.
+/// 100.64.0.0/10 only), the cheap way (kept like `firewall_ok`). Checked apart
+/// from the others: it is only needed by whoever uses the map away from home.
+pub fn phone_remote_ok() -> bool {
+    REMOTE_RULE.get(ask_windows_for_remote_rule)
+}
+
+/// `phone_remote_ok` asked of Windows now (its "open firewall" button).
 pub fn phone_remote_rule_present() -> bool {
+    REMOTE_RULE.fresh(ask_windows_for_remote_rule)
+}
+
+fn ask_windows_for_remote_rule() -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -521,7 +730,12 @@ pub fn request_firewall_rules() -> bool {
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File"])
         .arg(&path)
         .status();
-    let ok = status.map(|s| s.success()).unwrap_or(false) && firewall_rules_present();
+    let ran = status.map(|s| s.success()).unwrap_or(false);
+    if ran {
+        // The script makes the Tailscale rule too: asked again when next needed.
+        REMOTE_RULE.forget();
+    }
+    let ok = ran && firewall_rules_present();
     net::log(if ok { "firewall: liberado" } else { "firewall: não liberado (recusado ou falhou)" });
     ok
 }
@@ -564,7 +778,7 @@ async fn start_hosting(check_firewall: bool) -> Result<HostInfo, String> {
     let handle = spawn_host(bind, RELAY_PORT, DISCOVERY_PORT, nets).await?;
 
     let firewall = if check_firewall {
-        tauri::async_runtime::spawn_blocking(|| firewall_rules_present() || request_firewall_rules())
+        tauri::async_runtime::spawn_blocking(|| firewall_ok() || request_firewall_rules())
             .await
             .unwrap_or(false)
     } else {
@@ -770,6 +984,155 @@ mod tests {
         assert!(parse_reply(br#"{"moa":"party","v":1,"port":8787,"room":"ABCD2345"}"#, "8.8.8.8:8788".parse().unwrap(), &nets).is_none());
         assert!(parse_reply(br#"{"moa":"party","v":1,"port":8787,"room":"bad code!"}"#, from, &nets).is_none());
         assert!(parse_reply(br#"{"moa":"link","v":1,"port":8787,"room":"ABCD2345"}"#, from, &nets).is_none());
+    }
+
+    // ---- the firewall answer (fake checks: no PowerShell, no prompt) --------------
+
+    fn counted(n: &std::sync::atomic::AtomicUsize, ok: bool) -> impl FnOnce() -> bool + '_ {
+        move || {
+            n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            ok
+        }
+    }
+
+    #[test]
+    fn a_yes_holds_for_the_session_and_a_no_for_a_minute() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let checks = AtomicUsize::new(0);
+        let yes = FirewallCheck::new();
+        assert!(yes.get(counted(&checks, true)));
+        assert!(yes.get(counted(&checks, false)), "kept: not asked again");
+        assert_eq!(checks.load(SeqCst), 1);
+
+        let no = FirewallCheck::new();
+        assert!(!no.get(counted(&checks, false)));
+        assert!(!no.get(counted(&checks, true)), "a no is kept a minute");
+        assert_eq!(checks.load(SeqCst), 2);
+        // A minute later, Windows is asked again.
+        let Some(old) = Instant::now().checked_sub(FIREWALL_NO_FOR + Duration::from_secs(1)) else { return };
+        *no.last.lock().unwrap() = Some(Answer { ok: false, asked: old, noted: false });
+        assert!(no.get(counted(&checks, true)));
+        assert_eq!(checks.load(SeqCst), 3);
+    }
+
+    /// The phone window asks every 3 s and a check takes ~10 s: the callers
+    /// that come meanwhile wait for that one instead of starting their own.
+    #[test]
+    fn one_firewall_check_at_a_time() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let checks = AtomicUsize::new(0);
+        let fw = FirewallCheck::new();
+        let answers: Vec<bool> = std::thread::scope(|s| {
+            let calls: Vec<_> = (0..4)
+                .map(|_| {
+                    s.spawn(|| {
+                        fw.get(|| {
+                            checks.fetch_add(1, SeqCst);
+                            std::thread::sleep(Duration::from_millis(200));
+                            false
+                        })
+                    })
+                })
+                .collect();
+            calls.into_iter().map(|c| c.join().unwrap()).collect()
+        });
+        assert_eq!(answers, vec![false; 4]);
+        assert_eq!(checks.load(SeqCst), 1, "one PowerShell, not four");
+    }
+
+    /// The connection test and the "open firewall" buttons always ask Windows,
+    /// and what they hear is kept for the cheap checks.
+    #[test]
+    fn asking_now_does_not_trust_what_was_kept() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let checks = AtomicUsize::new(0);
+        let fw = FirewallCheck::new();
+        assert!(!fw.get(counted(&checks, false)));
+        assert!(fw.fresh(counted(&checks, true)), "the rules were just added");
+        assert_eq!(checks.load(SeqCst), 2);
+        assert!(fw.get(counted(&checks, false)), "the new answer is kept");
+        assert!(!fw.fresh(counted(&checks, false)), "and asked again on demand");
+        assert_eq!(checks.load(SeqCst), 3);
+        fw.forget();
+        assert!(fw.get(counted(&checks, true)), "forgotten: asked again");
+        assert_eq!(checks.load(SeqCst), 4);
+    }
+
+    /// At a start, an earlier session's yes is believed without asking; the
+    /// check a few minutes later replaces it, unless a real check came first.
+    #[test]
+    fn a_noted_yes_is_believed_then_confirmed() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let checks = AtomicUsize::new(0);
+        let fw = FirewallCheck::new();
+        assert!(fw.trust());
+        assert!(fw.get(counted(&checks, false)), "believed, not asked");
+        assert_eq!(checks.load(SeqCst), 0);
+        assert!(!fw.trust(), "only while nothing is known");
+        assert_eq!(fw.confirm(counted(&checks, false)), Some(false), "the rules are gone after all");
+        assert!(!fw.get(counted(&checks, true)), "the real answer stays");
+        assert_eq!(fw.confirm(counted(&checks, true)), None, "nothing left to confirm");
+        assert_eq!(checks.load(SeqCst), 1);
+        // A real check before the confirmation: the confirmation does nothing.
+        let fw = FirewallCheck::new();
+        assert!(fw.trust());
+        assert!(fw.fresh(counted(&checks, true)), "the connection test asks anyway");
+        assert_eq!(fw.confirm(counted(&checks, false)), None);
+        assert_eq!(checks.load(SeqCst), 2);
+        // Something already known (a no this session): no note is believed.
+        let fw = FirewallCheck::new();
+        assert!(!fw.get(counted(&checks, false)));
+        assert!(!fw.trust());
+    }
+
+    #[test]
+    fn the_note_is_believed_for_a_week() {
+        let day = 24 * 60 * 60;
+        let now = 1_800_000_000;
+        assert!(note_believed(Some(now - 6 * day), now));
+        assert!(!note_believed(Some(now - 7 * day), now));
+        assert!(!note_believed(Some(now + 60), now), "not from the future (a clock set back)");
+        assert!(!note_believed(None, now));
+        let dir = std::env::temp_dir().join(format!("moa-fw-note-{}", uuid::Uuid::new_v4().simple()));
+        assert_eq!(read_note(&dir), None);
+        write_note(&dir, true, now);
+        assert_eq!(read_note(&dir), Some(now));
+        write_note(&dir, false, now);
+        assert_eq!(read_note(&dir), None, "a no removes the note");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Starts in a row: the first asks Windows and notes the yes; the next
+    /// ones believe it (no PowerShell) and confirm it later; a no or an old
+    /// note brings the real check back.
+    #[test]
+    fn a_start_believes_a_recent_note_and_keeps_it_in_step() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let day = 24 * 60 * 60;
+        let now = 1_800_000_000;
+        let dir = std::env::temp_dir().join(format!("moa-fw-start-{}", uuid::Uuid::new_v4().simple()));
+        let (checks, rechecks) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let recheck = || {
+            rechecks.fetch_add(1, SeqCst);
+        };
+        // First start: asked, and the yes is noted.
+        assert!(at_start(&FirewallCheck::new(), &dir, now, counted(&checks, true), || panic!("nothing to confirm")));
+        assert_eq!((checks.load(SeqCst), read_note(&dir)), (1, Some(now)));
+        // A day later: believed without asking, confirmed later on.
+        let fw = FirewallCheck::new();
+        assert!(at_start(&fw, &dir, now + day, counted(&checks, false), recheck));
+        assert_eq!((checks.load(SeqCst), rechecks.load(SeqCst)), (1, 1));
+        assert!(fw.get(counted(&checks, false)), "the whole session believes it");
+        // A no heard this session before the start (no folder yet): the note goes.
+        let fw = FirewallCheck::new();
+        assert!(!fw.get(counted(&checks, false)));
+        assert!(!at_start(&fw, &dir, now + day, counted(&checks, true), || panic!("a real no outranks the note")));
+        assert_eq!(read_note(&dir), None);
+        // A note older than a week: asked again, and renewed.
+        write_note(&dir, true, now);
+        assert!(at_start(&FirewallCheck::new(), &dir, now + 8 * day, counted(&checks, true), || panic!("too old to believe")));
+        assert_eq!((checks.load(SeqCst), read_note(&dir)), (3, Some(now + 8 * day)));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

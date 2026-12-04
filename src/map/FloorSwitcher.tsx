@@ -1,9 +1,10 @@
 import React from "react";
 import { CrosshairSimple, Stack } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
-import type { MapFloor } from "./floorClassify";
+import { ALL_FLOORS, type MapFloor } from "./floorClassify";
 
-export const ALL_FLOORS = "all";
+// Defined in floorClassify.ts; still exported from here for the files that import it from the switcher.
+export { ALL_FLOORS };
 
 // Switcher labels drop the redundant "Floor" word: "3rd Floor" -> "3rd". Names
 // without it (Ground, Bunkers, Customs' "4F"/"3F") pass through unchanged.

@@ -32,6 +32,11 @@ export interface MapFloor {
 
 export const GROUND_FLOOR_ID = "ground";
 
+// The floor switcher's "All": every floor shown, none dimmed. Kept here (no
+// React, no i18n) so the minimap overlay can use it without importing the
+// FloorSwitcher component.
+export const ALL_FLOORS = "all";
+
 export function isInBounds(x: number, z: number, b: BoundsBox): boolean {
   return x >= b.xMin && x <= b.xMax && z >= b.zMin && z <= b.zMax;
 }

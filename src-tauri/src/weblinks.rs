@@ -12,17 +12,25 @@ fn is_web_url(url: &str) -> bool {
         && !url.chars().any(|c| c.is_control() || c == '"' || c == ' ')
 }
 
+/// Async: starting a process takes milliseconds, and a command without it runs
+/// on the window's own thread.
 #[tauri::command]
-pub fn open_external(url: String) -> Result<(), String> {
+pub async fn open_external(url: String) -> Result<(), String> {
     if !is_web_url(&url) {
         return Err("not a web link".into());
     }
+    tauri::async_runtime::spawn_blocking(move || open_in_browser(&url))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn open_in_browser(url: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         std::process::Command::new("rundll32.exe")
-            .args(["url.dll,FileProtocolHandler", &url])
+            .args(["url.dll,FileProtocolHandler", url])
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map(|_| ())
@@ -31,7 +39,7 @@ pub fn open_external(url: String) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         std::process::Command::new("xdg-open")
-            .arg(&url)
+            .arg(url)
             .spawn()
             .map(|_| ())
             .map_err(|e| e.to_string())

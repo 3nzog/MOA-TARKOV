@@ -22,19 +22,24 @@ use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Listener, Manager};
 
 fn main() {
+    // Already open (maybe hidden in the tray): that one comes up, this ends.
+    // First of all, so opening it again never waits for GitHub below.
+    match instance::claim(instance::INSTANCE_PORT) {
+        instance::Start::Second => return,
+        // Later copies are answered from now on (also while GitHub is asked):
+        // the window comes up as soon as it exists.
+        instance::Start::First(lock) => instance::serve(lock, startup::show_main_asked),
+        instance::Start::Unknown => {}
+    }
     // Opened directly (not by the .bat) with a newer version on GitHub: the
     // .bat takes over, updates and opens the new version. Not when Windows
     // starts the app at log-in: that is meant to be invisible (no console of
     // the .bat, no window), so the update waits for the title bar's button.
+    // Returning ends the process, and the lock with it: the .bat only opens
+    // the new .exe after updating and rebuilding.
     if !startup::started_in_tray() && self_update::hand_over_if_outdated() {
         return;
     }
-    // Already open (maybe hidden in the tray): that one comes up, this ends.
-    let lock = match instance::claim(instance::INSTANCE_PORT) {
-        instance::Start::Second => return,
-        instance::Start::First(l) => Some(l),
-        instance::Start::Unknown => None,
-    };
     // The game first: this app (and the WebView2 processes it starts) yields
     // the CPU to it, and keeps two async threads instead of one per core.
     perf::lower_priority();
@@ -82,11 +87,9 @@ fn main() {
             } else if let Some(w) = handle.get_webview_window("main") {
                 perf::webview_memory_low(&w, true);
             }
-            // A second copy opened later brings this window up instead.
-            if let Some(lock) = lock {
-                let h = handle.clone();
-                instance::serve(lock, move || startup::show_main(&h));
-            }
+            // A second copy opened later brings this window up instead (one
+            // opened while this was starting, now).
+            startup::main_ready(&handle);
             // Starting with Windows is on from the first run (once: turned off
             // in Settings, it stays off).
             if let Ok(dir) = app.path().app_config_dir() {

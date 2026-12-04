@@ -4,7 +4,8 @@
 // note, the minefield map, power, a lever, co-op, paying), with the wiki's
 // own words kept for the details.
 import { useEffect, useMemo, useState } from 'react';
-import { fetchWikiExtracts, findWikiExtract, type WikiExtract } from './wikiExtracts';
+import type { Poi } from '../poi/types';
+import { fetchWikiExtracts, findInWikiIndex, indexWikiExtracts, type WikiExtract } from './wikiExtracts';
 
 export type ReqTag =
   | 'paracord'
@@ -66,6 +67,30 @@ export function exitReqs(row: Pick<WikiExtract, 'requirements' | 'always' | 'sin
   return tags.length === 0 ? null : { tags, text: real };
 }
 
+// Distinct name lists one lookup remembers (a map has a few dozen exits).
+const LOOKUP_MAX = 512;
+
+/**
+ * A map's exits' requirements from its wiki table, by any of an exit's names
+ * (null: the wiki has no row for that exit; a row asking for nothing gives no
+ * tags). The rows are keyed once and each list of names is answered once: the
+ * map asks for every exit on each render. The answers are shared, read-only.
+ */
+export function exitReqsLookup(rows: WikiExtract[]): (names: string[]) => ExitReqs | null {
+  const index = indexWikiExtracts(rows);
+  const known = new Map<string, ExitReqs | null>();
+  return (names) => {
+    const key = names.join('\u0001');
+    const hit = known.get(key);
+    if (hit !== undefined) return hit;
+    const row = findInWikiIndex(index, names);
+    const reqs = row ? (exitReqs(row) ?? { tags: [], text: '' }) : null;
+    if (known.size >= LOOKUP_MAX) known.clear();
+    known.set(key, reqs);
+    return reqs;
+  };
+}
+
 /** The exits' requirements on a map (from the wiki, cached a few days); a lookup by any of an exit's names (null: no wiki row). */
 export function useExitReqs(mapId: string | null): ((names: string[]) => ExitReqs | null) | null {
   const [rows, setRows] = useState<{ mapId: string; rows: WikiExtract[] } | null>(null);
@@ -79,17 +104,25 @@ export function useExitReqs(mapId: string | null): ((names: string[]) => ExitReq
       alive = false;
     };
   }, [mapId]);
-  // null: the wiki has no row for that exit; a row asking for nothing gives no tags.
-  return useMemo(
-    () =>
-      rows && rows.mapId === mapId
-        ? (names: string[]) => {
-            const row = findWikiExtract(rows.rows, names);
-            return row ? (exitReqs(row) ?? { tags: [], text: '' }) : null;
-          }
-        : null,
-    [rows, mapId],
-  );
+  return useMemo(() => (rows && rows.mapId === mapId ? exitReqsLookup(rows.rows) : null), [rows, mapId]);
+}
+
+/**
+ * `fn` answered once per POI and kept while the caller keeps the returned
+ * function (rebuild it when what `fn` reads changes). Keyed by the POI object,
+ * not its id: a language switch reloads the POIs with the same ids and new
+ * localized names, and those get fresh answers.
+ */
+export function oncePerPoi<T>(fn: (poi: Poi) => T): (poi: Poi) => T {
+  const known = new WeakMap<Poi, { v: T }>();
+  return (poi) => {
+    let hit = known.get(poi);
+    if (!hit) {
+      hit = { v: fn(poi) };
+      known.set(poi, hit);
+    }
+    return hit.v;
+  };
 }
 
 /** The tags in the player's language (one short line per tag). */

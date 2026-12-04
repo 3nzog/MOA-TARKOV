@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { safeSet } from '../util/safeStorage';
 
 // Width of the rail panel (the column beside the spine), dragged by the user
 // via RailResizer and remembered across launches.
@@ -18,7 +19,7 @@ export function useRailWidth() {
   });
 
   useEffect(() => {
-    localStorage.setItem(RAIL_WIDTH_KEY, String(width));
+    safeSet(RAIL_WIDTH_KEY, String(width));
   }, [width]);
 
   const setWidth = useCallback((w: number) => setWidthRaw(clampRailWidth(w)), []);

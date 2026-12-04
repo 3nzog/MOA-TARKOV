@@ -13,6 +13,7 @@ use serde::Serialize;
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -134,6 +135,23 @@ fn route_ip(target: &str) -> Option<Ipv4Addr> {
     }
 }
 
+/// The Radmin and home-network addresses the routing table gives (a few
+/// UDP sockets, no packet sent, well under a millisecond): what `read_nets`
+/// falls back on, and how the kept list notices a network that came up.
+fn route_nets() -> Vec<LocalNet> {
+    let mut nets: Vec<LocalNet> = Vec::new();
+    for target in ["26.0.0.1:9", "192.168.0.1:9", "10.0.0.1:9", "8.8.8.8:9"] {
+        if let Some(ip) = route_ip(target) {
+            if let Some(n) = make_net(ip, 24, false) {
+                if target.starts_with("26.") == (n.kind == NetKind::Radmin) && !nets.iter().any(|o| o.ip == n.ip) {
+                    nets.push(n);
+                }
+            }
+        }
+    }
+    nets
+}
+
 fn read_nets() -> Vec<LocalNet> {
     #[cfg(windows)]
     {
@@ -148,59 +166,106 @@ fn read_nets() -> Vec<LocalNet> {
         let mut nets = out.map(|o| parse_nets(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default();
         // PowerShell can be missing, slow or blocked. The routing table tells
         // the same thing for the two networks that matter.
-        for target in ["26.0.0.1:9", "192.168.0.1:9", "10.0.0.1:9", "8.8.8.8:9"] {
-            if let Some(ip) = route_ip(target) {
-                if !nets.iter().any(|n| n.ip == ip) {
-                    if let Some(n) = make_net(ip, 24, false) {
-                        if target.starts_with("26.") == (n.kind == NetKind::Radmin) {
-                            nets.push(n);
-                        }
-                    }
-                }
+        for r in route_nets() {
+            if !nets.iter().any(|n| n.ip == r.ip) {
+                nets.push(r);
             }
         }
         nets
     }
     #[cfg(not(windows))]
     {
-        ["26.0.0.1:9", "192.168.0.1:9"].iter().filter_map(|t| route_ip(t)).filter_map(|ip| make_net(ip, 24, false)).collect()
+        route_nets()
     }
 }
 
 /// This PC's Radmin and home-network addresses. Asking Windows starts a
-/// PowerShell (hundreds of milliseconds of CPU), and it was asked every few
-/// seconds (each link attempt, each party check): a PowerShell every 7 s,
-/// forever, on the game PC. Now the answer is kept a minute and refreshed in
-/// the background: callers get the last one at once and never wait for it,
-/// except the very first time.
-type NetsCache = Mutex<Option<(Instant, Vec<LocalNet>)>>;
-const NETS_FRESH: Duration = Duration::from_secs(60);
+/// PowerShell (2–4 s, 4–5 s of CPU, ~120 MB), and it was asked every few
+/// seconds (each link attempt, each party check). Now:
+/// - the answer is kept 15 minutes and refreshed in the background: callers
+///   get the last one at once;
+/// - only the very first call waits, and whoever asks meanwhile waits for that
+///   same read instead of starting a PowerShell of their own;
+/// - a network that comes up in between (Radmin turned on after MoA, a new
+///   Wi-Fi address) is seen within about a minute, as before: the routing
+///   table, compared with the list at most every 10 s, then names an address
+///   the list lacks, and the list is read again.
+const NETS_FRESH: Duration = Duration::from_secs(15 * 60);
+/// A list younger than this is not read again, whatever the routing table says.
+const NETS_MOVED_AFTER: Duration = Duration::from_secs(60);
+/// How often the routing table is compared with the list.
+const NETS_PROBE_EVERY: Duration = Duration::from_secs(10);
 
-fn nets_cache() -> &'static NetsCache {
-    static CACHE: OnceLock<NetsCache> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(None))
+struct NetsCache {
+    /// The last list and when it was read.
+    last: Mutex<Option<(Instant, Vec<LocalNet>)>>,
+    /// Held by the first read: the callers that come meanwhile wait on it.
+    first_read: Mutex<()>,
+    refreshing: AtomicBool,
+    /// When the routing table was last compared with the list.
+    probed: Mutex<Option<Instant>>,
 }
 
-pub fn local_nets() -> Vec<LocalNet> {
-    static REFRESHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let cached = nets_cache().lock().unwrap().clone();
-    match cached {
-        Some((at, nets)) => {
-            if at.elapsed() >= NETS_FRESH && !REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                std::thread::spawn(|| {
-                    let fresh = read_nets();
-                    *nets_cache().lock().unwrap() = Some((Instant::now(), fresh));
-                    REFRESHING.store(false, std::sync::atomic::Ordering::SeqCst);
+impl NetsCache {
+    const fn new() -> Self {
+        NetsCache { last: Mutex::new(None), first_read: Mutex::new(()), refreshing: AtomicBool::new(false), probed: Mutex::new(None) }
+    }
+
+    /// The kept list (a refresh starts in the background when it is due), or
+    /// the first one, read once for every caller.
+    fn get(&'static self, read: fn() -> Vec<LocalNet>, routes: fn() -> Vec<LocalNet>) -> Vec<LocalNet> {
+        let kept = self.last.lock().unwrap().clone();
+        if let Some((at, nets)) = kept {
+            if nets_stale(at.elapsed(), || self.routes_moved(&nets, routes)) && !self.refreshing.swap(true, Ordering::SeqCst) {
+                std::thread::spawn(move || {
+                    let fresh = read();
+                    *self.last.lock().unwrap() = Some((Instant::now(), fresh));
+                    self.refreshing.store(false, Ordering::SeqCst);
                 });
             }
-            nets
+            return nets;
         }
-        None => {
-            let nets = read_nets();
-            *nets_cache().lock().unwrap() = Some((Instant::now(), nets.clone()));
-            nets
+        let _one = self.first_read.lock().unwrap_or_else(|e| e.into_inner());
+        // Read by the caller this one waited for.
+        if let Some((_, nets)) = self.last.lock().unwrap().clone() {
+            return nets;
         }
+        let nets = read();
+        *self.last.lock().unwrap() = Some((Instant::now(), nets.clone()));
+        nets
     }
+
+    /// Whether the routing table names an address `nets` lacks (asked at most
+    /// every NETS_PROBE_EVERY; false in between).
+    fn routes_moved(&self, nets: &[LocalNet], routes: fn() -> Vec<LocalNet>) -> bool {
+        {
+            let mut probed = self.probed.lock().unwrap();
+            if probed.is_some_and(|p| p.elapsed() < NETS_PROBE_EVERY) {
+                return false;
+            }
+            *probed = Some(Instant::now());
+        }
+        has_new_address(nets, &routes())
+    }
+}
+
+/// A list read `age` ago is read again after NETS_FRESH, or after
+/// NETS_MOVED_AFTER when a network came up since (`moved`, asked only then).
+fn nets_stale(age: Duration, moved: impl FnOnce() -> bool) -> bool {
+    age >= NETS_FRESH || (age >= NETS_MOVED_AFTER && moved())
+}
+
+/// True when `routes` has an address that `nets` does not.
+fn has_new_address(nets: &[LocalNet], routes: &[LocalNet]) -> bool {
+    routes.iter().any(|r| !nets.iter().any(|n| n.ip == r.ip))
+}
+
+static NETS: NetsCache = NetsCache::new();
+
+/// Blocks for a few seconds the first time (a PowerShell): from async code,
+/// call it inside `spawn_blocking`.
+pub fn local_nets() -> Vec<LocalNet> {
+    NETS.get(read_nets, route_nets)
 }
 
 /// Whether a peer may talk to this PC: itself, or a PC on one of its own
@@ -257,9 +322,10 @@ pub fn log_tail(max: usize) -> Vec<String> {
     lines[lines.len().saturating_sub(max)..].iter().map(|l| l.to_string()).collect()
 }
 
+/// Reads up to the whole log (512 KB): on a blocking thread, not the window's.
 #[tauri::command]
-pub fn net_log_tail() -> Vec<String> {
-    log_tail(60)
+pub async fn net_log_tail() -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(|| log_tail(60)).await.unwrap_or_default()
 }
 
 /// One line in conexao.log (and stderr). Never write secrets here: it is
@@ -301,9 +367,14 @@ pub fn net_log_write(line: String) {
     log(format!("[app] {line}"));
 }
 
-/// Opens Explorer on the log file, so it can be sent to someone.
+/// Opens Explorer on the log file, so it can be sent to someone (starting a
+/// program takes a while: on a blocking thread, not the window's).
 #[tauri::command]
-pub fn net_log_open() -> Result<(), String> {
+pub async fn net_log_open() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(open_log).await.map_err(|e| e.to_string())?
+}
+
+fn open_log() -> Result<(), String> {
     let path = log_path_cell().lock().unwrap().clone().ok_or("no_log")?;
     if !path.exists() {
         log("registro aberto");
@@ -412,5 +483,112 @@ mod tests {
         let s = chrono_like_now();
         assert_eq!(s.len(), 20, "{s}");
         assert!(s.starts_with("20"));
+    }
+
+    // ---- the kept list of networks (no PowerShell: fake readers) ------------------
+
+    fn lan(a: u8, b: u8, c: u8, d: u8) -> LocalNet {
+        make_net(Ipv4Addr::new(a, b, c, d), 24, false).unwrap()
+    }
+
+    fn fresh_cache() -> &'static NetsCache {
+        Box::leak(Box::new(NetsCache::new()))
+    }
+
+    fn no_routes() -> Vec<LocalNet> {
+        Vec::new()
+    }
+
+    /// Waits (up to 3 s) for a background read to land.
+    fn wait_until(what: impl Fn() -> bool) -> bool {
+        for _ in 0..300 {
+            if what() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    }
+
+    #[test]
+    fn the_list_is_kept_15_min_or_until_a_network_comes_up() {
+        let min = |m: u64| Duration::from_secs(m * 60);
+        assert!(!nets_stale(Duration::from_secs(5), || panic!("the routes are not asked while the list is young")));
+        assert!(!nets_stale(Duration::from_secs(59), || true), "a minute at least, even when something moved");
+        assert!(nets_stale(min(2), || true), "a network came up: read again");
+        assert!(!nets_stale(min(14), || false), "nothing new: kept");
+        assert!(nets_stale(min(15), || panic!("not asked once the list is old")));
+        let home = [lan(192, 168, 1, 20)];
+        let radmin = make_net(Ipv4Addr::new(26, 1, 2, 3), 8, false).unwrap();
+        assert!(!has_new_address(&home, &[lan(192, 168, 1, 20)]));
+        assert!(has_new_address(&home, &[lan(192, 168, 1, 20), radmin]), "Radmin turned on after the list was read");
+        assert!(!has_new_address(&[lan(192, 168, 1, 20), radmin], &home), "one that went away is no reason (the code skips it)");
+    }
+
+    static FIRST_READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    fn slow_first_read() -> Vec<LocalNet> {
+        FIRST_READS.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(Duration::from_millis(200));
+        vec![lan(192, 168, 1, 20)]
+    }
+
+    /// Several callers at once with nothing read yet (the app opening: party,
+    /// link, phone): one PowerShell, and they all get its answer.
+    #[test]
+    fn the_first_read_is_shared_by_everyone_who_asks_meanwhile() {
+        let cache = fresh_cache();
+        let lists: Vec<Vec<LocalNet>> = std::thread::scope(|s| {
+            let calls: Vec<_> = (0..4).map(|_| s.spawn(|| cache.get(slow_first_read, no_routes))).collect();
+            calls.into_iter().map(|c| c.join().unwrap()).collect()
+        });
+        assert_eq!(FIRST_READS.load(Ordering::SeqCst), 1, "one read, not four");
+        assert!(lists.iter().all(|l| *l == vec![lan(192, 168, 1, 20)]));
+        cache.get(slow_first_read, no_routes);
+        assert_eq!(FIRST_READS.load(Ordering::SeqCst), 1, "kept afterwards");
+    }
+
+    static OLD_READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    fn read_two() -> Vec<LocalNet> {
+        OLD_READS.fetch_add(1, Ordering::SeqCst);
+        vec![lan(192, 168, 1, 20), lan(10, 0, 0, 5)]
+    }
+
+    #[test]
+    fn an_old_list_is_answered_at_once_and_read_again_behind() {
+        let Some(old) = Instant::now().checked_sub(NETS_FRESH + Duration::from_secs(1)) else { return };
+        let cache = fresh_cache();
+        *cache.last.lock().unwrap() = Some((old, vec![lan(192, 168, 1, 20)]));
+        assert_eq!(cache.get(read_two, no_routes), vec![lan(192, 168, 1, 20)], "the old list, without waiting");
+        assert!(wait_until(|| cache.get(read_two, no_routes).len() == 2), "the new list is there next");
+        assert_eq!(OLD_READS.load(Ordering::SeqCst), 1, "one read behind");
+    }
+
+    static MOVED_READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    fn read_with_radmin() -> Vec<LocalNet> {
+        MOVED_READS.fetch_add(1, Ordering::SeqCst);
+        vec![lan(192, 168, 1, 20), make_net(Ipv4Addr::new(26, 1, 2, 3), 8, false).unwrap()]
+    }
+    fn routes_home() -> Vec<LocalNet> {
+        vec![lan(192, 168, 1, 20)]
+    }
+    fn routes_with_radmin() -> Vec<LocalNet> {
+        vec![lan(192, 168, 1, 20), make_net(Ipv4Addr::new(26, 1, 2, 3), 8, false).unwrap()]
+    }
+
+    /// Radmin turned on after MoA read the list: seen at the next comparison
+    /// with the routing table, not 15 minutes later.
+    #[test]
+    fn a_network_that_comes_up_is_read_without_waiting_15_min() {
+        let Some(two_min_ago) = Instant::now().checked_sub(Duration::from_secs(120)) else { return };
+        let cache = fresh_cache();
+        *cache.last.lock().unwrap() = Some((two_min_ago, vec![lan(192, 168, 1, 20)]));
+        cache.get(read_with_radmin, routes_home);
+        assert_eq!(MOVED_READS.load(Ordering::SeqCst), 0, "the routing table names nothing new: kept");
+        cache.get(read_with_radmin, routes_with_radmin);
+        assert_eq!(MOVED_READS.load(Ordering::SeqCst), 0, "compared at most every 10 s");
+        *cache.probed.lock().unwrap() = None;
+        assert_eq!(cache.get(read_with_radmin, routes_with_radmin).len(), 1, "the kept list at once");
+        assert!(wait_until(|| cache.get(read_with_radmin, routes_home).len() == 2), "then the one with Radmin");
+        assert_eq!(MOVED_READS.load(Ordering::SeqCst), 1);
     }
 }

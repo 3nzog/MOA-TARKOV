@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractKey, extractsFromHtml, findWikiExtract, wikiMapPage, wikiMapUrl } from './wikiExtracts';
+import { extractKey, extractsFromHtml, findInWikiIndex, findWikiExtract, indexWikiExtracts, wikiMapPage, wikiMapUrl } from './wikiExtracts';
 
 // Same shape as the wiki's map pages: an "Extractions" h2, then a table whose
 // rows are <th>picture</th><th>name</th>…, pictures sometimes also in Notes.
@@ -39,6 +39,32 @@ describe('extraction pictures from the wiki', () => {
     expect(findWikiExtract(rows, ['Boiler Room Basement'])?.name).toBe('Boiler Room Basement (Co-op)');
     expect(findWikiExtract(rows, ['Portão da administração', 'Administration gate'])?.name).toBe('Administration Gate');
     expect(findWikiExtract(rows, ['ZB-1011'])).toBeNull();
+  });
+
+  it('matches the same on a table keyed once', () => {
+    const rows = [
+      ...extractsFromHtml(PAGE),
+      { name: 'Old Gas Station', images: [] },
+      { name: 'Crossroads', images: [] },
+      { name: '???', images: [] },
+    ];
+    const index = indexWikiExtracts(rows);
+    expect(index.map((x) => x.k)).toEqual(rows.map((r) => extractKey(r.name)));
+    const asked = [
+      ["Smuggler's Boat"],
+      ['Boiler Room Basement'],
+      ['Portão da administração', 'Administration gate'],
+      ['ZB-1011'],
+      ['Gas Station'], // contained
+      ['old gas station east'], // most words in common
+      ['Crossroad'],
+      ['!!!'],
+      [],
+    ];
+    for (const names of asked) expect(findInWikiIndex(index, names)).toBe(findWikiExtract(rows, names));
+    expect(findInWikiIndex(index, ['Gas Station'])?.name).toBe('Old Gas Station');
+    expect(findInWikiIndex(index, ['old gas station east'])?.name).toBe('Old Gas Station');
+    expect(findInWikiIndex(index, ['!!!'])).toBeNull();
   });
 
   it('knows the map pages', () => {

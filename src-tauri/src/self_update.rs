@@ -8,6 +8,7 @@
 // (no prompt, no credential helper): the repository is public.
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const LAUNCHER: &str = "Abrir Tarkov MoA.bat";
@@ -15,6 +16,25 @@ const LAUNCHER: &str = "Abrir Tarkov MoA.bat";
 /// checked, so the .exe does not check again (nor loop when the update failed).
 pub const FROM_LAUNCHER: &str = "MOA_FROM_LAUNCHER";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(6);
+/// How long what GitHub said at start still answers the window's first check.
+const START_FETCH_FRESH: Duration = Duration::from_secs(60);
+
+/// When this folder last heard from GitHub as the app started: the .bat's
+/// fetch right before it opened the .exe, or `hand_over_if_outdated`'s own.
+/// Taken by the window's first check, which then does not fetch again.
+static FETCHED_AT_START: Mutex<Option<Instant>> = Mutex::new(None);
+
+fn fetched_at_start() {
+    if let Ok(mut at) = FETCHED_AT_START.lock() {
+        *at = Some(Instant::now());
+    }
+}
+
+/// True once, for the first check after a fetch made at start (and only while
+/// it is fresh): the refs it brought answer that check.
+fn take_start_fetch(fresh: Duration) -> bool {
+    FETCHED_AT_START.lock().ok().and_then(|mut at| at.take()).is_some_and(|t| t.elapsed() < fresh)
+}
 
 /// The project folder: four levels above src-tauri\target\release\x.exe, or
 /// the folder it was built in. It must hold the .bat and a .git.
@@ -111,11 +131,20 @@ fn hand_over(root: &Path) -> bool {
 
 /// True when the .bat took over to update: the caller quits without opening.
 pub fn hand_over_if_outdated() -> bool {
-    if cfg!(debug_assertions) || std::env::var_os(FROM_LAUNCHER).is_some() {
+    if cfg!(debug_assertions) {
+        return false;
+    }
+    if std::env::var_os(FROM_LAUNCHER).is_some() {
+        // The .bat asked GitHub a moment ago: the window's first check uses that.
+        fetched_at_start();
         return false;
     }
     let Some(root) = project_root() else { return false };
-    if !fetch(&root, FETCH_TIMEOUT) || !behind(&root) {
+    if !fetch(&root, FETCH_TIMEOUT) {
+        return false;
+    }
+    fetched_at_start();
+    if !behind(&root) {
         return false;
     }
     hand_over(&root)
@@ -142,15 +171,18 @@ fn pending(root: &Path) -> Option<SourceUpdate> {
 
 /// Asks GitHub (git fetch) whether this folder is behind. Null when up to
 /// date, offline, or when this is not a folder the .bat updates (or a
-/// development build).
+/// development build). The window's first check right after a start that
+/// already fetched (the .bat's, or `hand_over_if_outdated`'s) is answered from
+/// that fetch: no second trip to GitHub.
 #[tauri::command]
 pub async fn source_update_check() -> Option<SourceUpdate> {
     if cfg!(debug_assertions) {
         return None;
     }
-    tauri::async_runtime::spawn_blocking(|| {
+    let just_fetched = take_start_fetch(START_FETCH_FRESH);
+    tauri::async_runtime::spawn_blocking(move || {
         let root = project_root()?;
-        if !fetch(&root, Duration::from_secs(20)) {
+        if !just_fetched && !fetch(&root, Duration::from_secs(20)) {
             return None;
         }
         pending(&root)
@@ -162,16 +194,24 @@ pub async fn source_update_check() -> Option<SourceUpdate> {
 
 /// The exact version this copy runs: the folder's git commit (null outside a
 /// folder the .bat updates). Sent with the app's "I am here" (src/net/cloud.ts),
-/// so the list of versions can tell who is behind.
+/// so the list of versions can tell who is behind. Read once per run (it was
+/// one git process per "I am here"): the build that runs does not change
+/// while it runs, an update reopens the app.
 #[tauri::command]
 pub async fn source_commit() -> Option<String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    static COMMIT: OnceLock<String> = OnceLock::new();
+    if let Some(c) = COMMIT.get() {
+        return Some(c.clone());
+    }
+    let commit = tauri::async_runtime::spawn_blocking(|| {
         let root = project_root()?;
         git_out(&root, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()).filter(|s| s.len() == 40)
     })
     .await
     .ok()
-    .flatten()
+    .flatten()?;
+    // Only a commit is kept: a failed read is tried again on the next "I am here".
+    Some(COMMIT.get_or_init(|| commit).clone())
 }
 
 /// Opens the .bat to update and closes the app (it reopens at the end).
@@ -248,6 +288,45 @@ mod tests {
         assert!(!behind(&here));
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// main() takes the instance lock (a loopback port) before handing over:
+    /// the process it starts must not inherit it, or the .exe the .bat opens
+    /// at the end would find the port still taken.
+    #[cfg(windows)]
+    #[test]
+    fn a_process_started_by_the_app_does_not_keep_its_lock() {
+        use std::net::{Ipv4Addr, TcpListener};
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let lock = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = lock.local_addr().unwrap().port();
+        // Stays alive a few seconds, without a window.
+        let Ok(mut child) = Command::new("ping")
+            .args(["-n", "5", "127.0.0.1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+        else {
+            return;
+        };
+        drop(lock);
+        let again = TcpListener::bind((Ipv4Addr::LOCALHOST, port));
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(again.is_ok(), "the started process kept the port");
+    }
+
+    #[test]
+    fn the_first_check_after_a_fetch_at_start_does_not_fetch_again() {
+        fetched_at_start();
+        assert!(take_start_fetch(START_FETCH_FRESH), "answered from the start's fetch");
+        assert!(!take_start_fetch(START_FETCH_FRESH), "only the first check");
+        fetched_at_start();
+        assert!(!take_start_fetch(Duration::ZERO), "too old: asks GitHub again");
+        assert!(!take_start_fetch(START_FETCH_FRESH), "and it was used up");
     }
 
     #[test]

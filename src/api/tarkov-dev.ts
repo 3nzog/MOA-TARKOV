@@ -2,6 +2,7 @@ import type { APICache, TarkovTask, MapPoiData } from "./types";
 import { remoteSnapshot, bundledSnapshot, type SnapshotField } from "./snapshot";
 import { appFetch } from "./http";
 import { adaptMapPois, type LocaleDoc, type MapsDoc } from "./adapt";
+import { addQuotaRelief, safeSet } from "../util/safeStorage";
 
 // tarkov.dev's GraphQL API has been returning 422 "GraphQL server unavailable"
 // since 2026-07-21 (the-hideout/tarkov-api#474 — open, unanswered, and the repo
@@ -29,7 +30,8 @@ const FETCH_TIMEOUT_MS = 120_000;
 // blob to a v5-shaped consumer and fail somewhere far away from here.
 const TASKS_CACHE_KEY = 'td_tasks_cache_v6';
 const MAP_POIS_CACHE_KEY = 'td_map_pois_cache_v3';
-// Wiped on clearCache so an upgrade doesn't strand dead blobs in localStorage.
+// Wiped by clearCache and pruneLanguageCaches so an upgrade doesn't strand dead
+// blobs in localStorage.
 const LEGACY_CACHE_KEYS = ['td_tasks_cache_v4', 'td_tasks_cache_v5', 'td_maps_cache_v3', 'td_map_pois_cache_v1', 'td_map_pois_cache_v2'];
 
 const CACHE_DURATION = 24 * 60 * 60 * 1000; // 24h — data is largely static between patches.
@@ -37,9 +39,63 @@ const CACHE_DURATION = 24 * 60 * 60 * 1000; // 24h — data is largely static be
 export type ApiLang = 'en' | 'pt' | 'ru' | 'ja' | 'zh' | 'es';
 const ALL_LANGS: readonly ApiLang[] = ['en', 'pt', 'ru', 'ja', 'zh', 'es'];
 
-// Caches are keyed per-language so switching languages doesn't thrash a single
-// slot and each locale's data persists independently.
+// Caches are keyed per language, so a switch never serves one language's names
+// in another. Only the language on screen keeps its copies, though: one
+// language's worth is ~2.2M characters (POIs 1.8M, tasks 0.4M) against a quota
+// of about 5M, so the second language a player tried used to fill it for good.
+// From then on the POI cache never saved, and every start downloaded the maps
+// document again. See pruneLanguageCaches.
 const cacheKey = (base: string, lang: ApiLang): string => `${base}_${lang}`;
+const LANG_CACHE_KEYS: readonly string[] = [TASKS_CACHE_KEY, MAP_POIS_CACHE_KEY];
+
+// The language on screen: the app builds a client with the UI language for
+// every load, so the newest client's language is the one whose caches matter.
+let activeLang: ApiLang | null = null;
+
+function storedKeys(): Set<string> {
+  const keys = new Set<string>();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k !== null) keys.add(k);
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  return keys;
+}
+
+/**
+ * Removes what no screen needs: the pre-migration cache keys of every
+ * language, and the cached datasets of every language but `keep` (only the
+ * `onlyBase` dataset's, when given; none at all when `keep` is null). Returns
+ * how many entries went.
+ */
+export function pruneLanguageCaches(keep: ApiLang | null, onlyBase?: string): number {
+  const stored = storedKeys();
+  let dropped = 0;
+  const drop = (key: string): void => {
+    if (!stored.has(key)) return;
+    try {
+      localStorage.removeItem(key);
+      dropped += 1;
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  for (const lang of ALL_LANGS) {
+    for (const legacy of LEGACY_CACHE_KEYS) drop(cacheKey(legacy, lang));
+    if (keep === null || lang === keep) continue;
+    for (const base of LANG_CACHE_KEYS) {
+      if (onlyBase === undefined || base === onlyBase) drop(cacheKey(base, lang));
+    }
+  }
+  return dropped;
+}
+
+// A full quota anywhere in the app (quest progress, settings, these caches)
+// first gives up the other languages' copies; safeSet then tries again.
+addQuotaRelief(() => pruneLanguageCaches(activeLang) > 0);
 
 async function getJson<T>(path: string): Promise<T> {
   const res = await appFetch(`${BASE_URL}/${path}`, {
@@ -80,13 +136,28 @@ function expectContainer<T>(doc: unknown, path: string[], what: string): T {
   return node as T;
 }
 
-// The maps document is ~9.5 MB and BOTH datasets need it: tasks only for map
-// names, POIs for everything. App.tsx builds a fresh client per call, so the
-// memo lives at module scope — one download serves every client in this
-// session. In-memory only, exactly like the SVG cache in FloorVisualOverlay: a
-// reload should re-check the network. Conditional revalidation is left to the
-// webview's own HTTP cache, which already sends If-None-Match for these URLs.
+// The maps document is ~9.5 MB, and two loads need it: the POIs and the exit
+// names in every language (getExitAliases). Both start at boot from separate
+// clients, so the request is shared at module scope while it is in flight: one
+// download serves every caller asking at the same time. It is NOT kept once it
+// has arrived. Held for the session it pinned about 9 MB of heap on every day
+// the POI cache was refreshed, to spare a download only a language switch
+// would make. There is no HTTP cache behind it either: appFetch goes through
+// Tauri's HTTP plugin, which has none.
 const mapsDocMemo = new Map<string, Promise<MapsDoc>>();
+const mapsLocaleMemo = new Map<ApiLang, Promise<LocaleDoc>>();
+
+/** One request per key while it is in flight; forgotten once it settles, either way. */
+function shared<K, V>(memo: Map<K, Promise<V>>, key: K, start: () => Promise<V>): Promise<V> {
+  const inFlight = memo.get(key);
+  if (inFlight) return inFlight;
+  const p: Promise<V> = start().finally(() => {
+    // Only this request's own entry: clearCache may have replaced it since.
+    if (memo.get(key) === p) memo.delete(key);
+  });
+  memo.set(key, p);
+  return p;
+}
 
 // Key and item names for the map (locked doors, extract fees): the bundled
 // snapshot (data/snapshot/progression-<lang>.json) already has them.
@@ -105,31 +176,13 @@ async function bundledItemNames(lang: string): Promise<Record<string, string>> {
     return {};
   }
 }
-const mapsLocaleMemo = new Map<ApiLang, Promise<LocaleDoc>>();
 
 function mapsDoc(): Promise<MapsDoc> {
-  let p = mapsDocMemo.get(GAME_MODE);
-  if (!p) {
-    p = getJson<MapsDoc>(`${GAME_MODE}/maps`).catch((err: unknown) => {
-      // Never memoise a rejection — the next attempt must hit the network.
-      mapsDocMemo.delete(GAME_MODE);
-      throw err;
-    });
-    mapsDocMemo.set(GAME_MODE, p);
-  }
-  return p;
+  return shared(mapsDocMemo, GAME_MODE, () => getJson<MapsDoc>(`${GAME_MODE}/maps`));
 }
 
 function mapsLocale(lang: ApiLang): Promise<LocaleDoc> {
-  let p = mapsLocaleMemo.get(lang);
-  if (!p) {
-    p = getJson<LocaleDoc>(`${GAME_MODE}/maps_${lang}`).catch((err: unknown) => {
-      mapsLocaleMemo.delete(lang);
-      throw err;
-    });
-    mapsLocaleMemo.set(lang, p);
-  }
-  return p;
+  return shared(mapsLocaleMemo, lang, () => getJson<LocaleDoc>(`${GAME_MODE}/maps_${lang}`));
 }
 
 /** A cache hit, plus whether it is past CACHE_DURATION. */
@@ -161,12 +214,17 @@ function loadCache<T>(key: string): CacheHit<T> | null {
   }
 }
 
-function saveCache<T>(key: string, data: T): void {
+// A write that fails is skipped: it is a cache, the app works without it.
+// safeSet answers a full quota by pruning (the relief registered above) and
+// trying once more. True when the entry was stored.
+function saveCache<T>(key: string, data: T): boolean {
+  let json: string;
   try {
-    localStorage.setItem(key, JSON.stringify({ data, timestamp: Date.now() } as APICache<T>));
+    json = JSON.stringify({ data, timestamp: Date.now() } as APICache<T>);
   } catch {
-    // ignore quota errors
+    return false;
   }
+  return safeSet(key, json);
 }
 
 /**
@@ -186,6 +244,7 @@ export class TarkovDevClient {
 
   constructor(lang: ApiLang = 'en') {
     this.lang = lang;
+    activeLang = lang;
   }
 
   /** Whether any dataset fell back past the live API (cache or snapshot). */
@@ -227,7 +286,11 @@ export class TarkovDevClient {
 
     try {
       const data = await fetchFresh();
-      saveCache(key, data);
+      // A new copy for the language on screen (it changed, or this one
+      // expired) leaves the other languages' copies of the dataset as dead
+      // weight. Removed only now, once the replacement is stored: a switch
+      // made offline keeps the copy it could not replace.
+      if (saveCache(key, data) && this.lang === activeLang) pruneLanguageCaches(this.lang, baseKey);
       this.servedStale.delete(baseKey);
       return data;
     } catch (err) {
@@ -337,8 +400,14 @@ export function getExitAliases(): Promise<Record<string, string[]>> {
     return exitAliasesMemo;
   }
   exitAliasesMemo = (async () => {
-    const maps = await mapsDoc();
-    const locales = await Promise.allSettled(ALL_LANGS.map((l) => mapsLocale(l)));
+    // The six locales go out with the maps document, not after it: a POI load
+    // running at the same time (boot) then shares its locale request too, where
+    // asking later would download it again (requests are shared only while in
+    // flight).
+    const [maps, locales] = await Promise.all([
+      mapsDoc(),
+      Promise.allSettled(ALL_LANGS.map((l) => mapsLocale(l))),
+    ]);
     const out: Record<string, Set<string>> = {};
     const add = (id: string, name: string | undefined) => {
       const n = name?.trim();

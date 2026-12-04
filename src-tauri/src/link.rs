@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
@@ -212,6 +212,8 @@ struct ServerState {
     next: u64,
     /// Latest published state frame per key.
     states: HashMap<String, String>,
+    /// Number of the publish each key's frame came from (see `publish_at`).
+    published: HashMap<String, u64>,
 }
 
 pub struct ServerCfg {
@@ -227,6 +229,8 @@ pub struct Server {
     state: Arc<Mutex<ServerState>>,
     stop: watch::Sender<bool>,
     cfg: Arc<ServerCfg>,
+    /// Numbers the window's publishes as they come in.
+    publishes: AtomicU64,
     /// The ports actually bound (the app uses the fixed ones; tests pick free ones).
     #[cfg_attr(not(test), allow(dead_code))]
     pub tcp_port: u16,
@@ -304,7 +308,7 @@ impl Server {
         let cfg = Arc::new(cfg);
         tauri::async_runtime::spawn(accept_loop(listener, state.clone(), cfg.clone(), stop_rx.clone()));
         tauri::async_runtime::spawn(discovery_responder(udp, cfg.clone(), tcp_port, stop_rx));
-        Ok(Server { state, stop, cfg, tcp_port, udp_port })
+        Ok(Server { state, stop, cfg, publishes: AtomicU64::new(0), tcp_port, udp_port })
     }
 
     pub fn stop(&self) {
@@ -331,13 +335,35 @@ impl Server {
     }
 
     /// Publishes one piece of the main PC's app state (`value` is JSON). It is
-    /// kept, so a PC that links later gets it at once. False if refused.
+    /// kept, so a PC that links later gets it at once. False if refused. (The
+    /// app goes through link_publish.)
+    #[cfg(test)]
     pub fn publish(&self, key: &str, value: &str) -> bool {
-        if !STATE_KEYS.contains(&key) || value.len() > STATE_MAX || serde_json::from_str::<serde::de::IgnoredAny>(value).is_err() {
+        self.publish_at(self.ticket(), key, value, true)
+    }
+
+    /// A number for a publish, taken as it comes in.
+    fn ticket(&self) -> u64 {
+        self.publishes.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// `publish` for a publish numbered `ticket`. The window's publishes are
+    /// encoded on blocking threads, two at once at times: one that comes out
+    /// after a newer one for the same key is dropped instead of replacing it.
+    /// `check` is false for JSON serde itself just wrote (valid as written:
+    /// no second parse of what can be megabytes).
+    fn publish_at(&self, ticket: u64, key: &str, value: &str, check: bool) -> bool {
+        if !STATE_KEYS.contains(&key) || value.len() > STATE_MAX || (check && serde_json::from_str::<serde::de::IgnoredAny>(value).is_err()) {
             return false;
         }
         let frame = format!(r#"{{"t":"event","event":"{STATE_EVENT}","payload":{{"key":"{key}","value":{value}}}}}"#);
         let mut st = self.state.lock().unwrap();
+        let newest = st.published.entry(key.to_owned()).or_insert(0);
+        if ticket < *newest {
+            // Not refused: a newer value is already out.
+            return true;
+        }
+        *newest = ticket;
         for c in st.conns.values() {
             let _ = c.tx.send(Message::text(frame.clone()));
         }
@@ -371,6 +397,14 @@ impl Server {
     }
 }
 
+/// This PC's networks, from async code: `cfg.nets` can start a PowerShell of
+/// a few seconds (nothing read yet), which must not hold one of the app's two
+/// async threads.
+async fn nets_now(cfg: &ServerCfg) -> Vec<LocalNet> {
+    let nets = cfg.nets.clone();
+    tauri::async_runtime::spawn_blocking(move || nets()).await.unwrap_or_default()
+}
+
 fn status_of(state: &Mutex<ServerState>, cfg: &ServerCfg) -> HostStatus {
     let st = state.lock().unwrap();
     let mut connected: Vec<Device> = st.conns.values().map(|c| Device { device: c.device.clone(), name: c.name.clone() }).collect();
@@ -387,7 +421,7 @@ async fn accept_loop(listener: TcpListener, state: Arc<Mutex<ServerState>>, cfg:
                 let Ok((stream, peer)) = r else { continue };
                 net::no_inherit(&stream);
                 // A linked PC confirms on screen, so a Public home network is fine.
-                if !net::peer_allowed(&peer.ip(), &(cfg.nets)(), true) {
+                if !net::peer_allowed(&peer.ip(), &nets_now(&cfg).await, true) {
                     net::log(format!("anexar: recusado {} (fora das redes deste PC)", peer.ip()));
                     continue;
                 }
@@ -407,7 +441,7 @@ async fn discovery_responder(sock: UdpSocket, cfg: Arc<ServerCfg>, port: u16, mu
             _ = stop.changed() => return,
             r = sock.recv_from(&mut buf) => {
                 let Ok((n, from)) = r else { continue };
-                if &buf[..n] != QUERY || !net::peer_allowed(&from.ip(), &(cfg.nets)(), true) {
+                if &buf[..n] != QUERY || !net::peer_allowed(&from.ip(), &nets_now(&cfg).await, true) {
                     continue;
                 }
                 let reply = json!({ "moa": "link", "v": VERSION, "port": port, "name": cfg.name }).to_string();
@@ -478,14 +512,15 @@ async fn serve(stream: TcpStream, peer: SocketAddr, state: Arc<Mutex<ServerState
     //    for by hand (ask the player on this PC), or neither: refused quietly
     //    (see first_contact).
     let known = state.lock().unwrap().devices.iter().any(|d| d.device == hello.device);
-    let first = (!known).then(|| {
-        let home = on_home_network(&peer.ip(), &(cfg.nets)());
+    let first = if known {
+        None
+    } else if invited(&peer.ip(), Instant::now()) {
+        Some(FirstContact::Accept)
+    } else {
+        let home = on_home_network(&peer.ip(), &nets_now(&cfg).await);
         let refused_before = state.lock().unwrap().blocked.iter().any(|d| d == &hello.device);
-        if invited(&peer.ip(), Instant::now()) {
-            return FirstContact::Accept;
-        }
-        first_contact(home, AUTO_ACCEPT_LAN.load(Ordering::Relaxed), hello.manual, refused_before)
-    });
+        Some(first_contact(home, AUTO_ACCEPT_LAN.load(Ordering::Relaxed), hello.manual, refused_before))
+    };
     if first == Some(FirstContact::Accept) {
         net::log(format!("anexar: {} ({}) anexado (rede de casa, ou o jogador clicou nele na party)", hello.name, peer.ip()));
         (cfg.notify)("link-auto", json!({ "name": hello.name, "ip": peer.ip().to_string() }));
@@ -901,7 +936,13 @@ pub async fn link_host_start(app: tauri::AppHandle) -> Result<HostStatus, String
             return Err(e);
         }
     };
-    let firewall = tauri::async_runtime::spawn_blocking(|| crate::party::firewall_rules_present() || crate::party::request_firewall_rules())
+    // Every start of the game PC: an earlier session's note answers without a
+    // PowerShell, and is checked for real a few minutes later (party.rs).
+    let config = {
+        use tauri::Manager;
+        app.path().app_config_dir().ok()
+    };
+    let firewall = tauri::async_runtime::spawn_blocking(move || crate::party::firewall_ok_at_start(config) || crate::party::request_firewall_rules())
         .await
         .unwrap_or(false);
     let mut status = server.status();
@@ -938,14 +979,24 @@ pub fn link_set_auto_accept(on: bool) {
     AUTO_ACCEPT_LAN.store(on, Ordering::Relaxed);
 }
 
-/// The main PC's window publishes a piece of its state for linked PCs.
+/// The main PC's window publishes a piece of its state for linked PCs: as a
+/// value (`value`), or as the JSON text JSON.stringify wrote (`json`: cheaper
+/// to pass, checked once here). Encoded and checked on a blocking thread, not
+/// the window's (up to ~40 ms for 512 KB).
 #[tauri::command]
-pub fn link_publish(key: String, value: Value) -> bool {
+pub async fn link_publish(key: String, value: Option<Value>, json: Option<String>) -> bool {
     if CLIENT_ACTIVE.load(Ordering::Relaxed) {
         return false;
     }
     let Some(s) = server_cell().lock().unwrap().as_ref().cloned() else { return false };
-    s.publish(&key, &value.to_string())
+    let ticket = s.ticket();
+    tauri::async_runtime::spawn_blocking(move || match json {
+        Some(text) => s.publish_at(ticket, &key, &text, true),
+        // `null` (squad left) comes as no value.
+        None => s.publish_at(ticket, &key, &value.unwrap_or(Value::Null).to_string(), false),
+    })
+    .await
+    .unwrap_or(false)
 }
 
 #[tauri::command]
@@ -1212,6 +1263,57 @@ mod tests {
             assert_eq!(sq["value"]["members"][0]["name"], "Amigo");
             assert!(screen_rec.all("tracker-token").is_empty());
             server.stop();
+        });
+    }
+
+    /// Two publishes of a key encoded at once: the older one, finishing last,
+    /// does not replace the newer one (for the linked PC nor for later links).
+    #[test]
+    fn an_older_publish_never_replaces_a_newer_one() {
+        tauri::async_runtime::block_on(async {
+            let main_rec = Rec::new();
+            let screen_rec = Rec::new();
+            let server = main_pc(&main_rec, None).await;
+            let (older, newer) = (server.ticket(), server.ticket());
+            assert!(server.publish_at(newer, "progress", r#"{"completed":["q1","q2"]}"#, true));
+            assert!(server.publish_at(older, "progress", r#"{"completed":["q1"]}"#, true), "not refused, just not needed");
+            assert!(!server.publish_at(server.ticket(), "progress", "not json", true));
+            assert!(server.publish_at(older, "planner", r#"{"steps":[]}"#, false), "each key on its own");
+            let _client = screen_pc(&screen_rec, server.tcp_port, DEV);
+            let req = main_rec.wait_for("link-request", |_| true).await;
+            server.answer(req["id"].as_str().unwrap(), true);
+            let got = screen_rec.wait_for(STATE_EVENT, |v| v["key"] == "progress").await;
+            assert_eq!(got["value"], json!({ "completed": ["q1", "q2"] }));
+            screen_rec.wait_for(STATE_EVENT, |v| v["key"] == "planner").await;
+            server.stop();
+        });
+    }
+
+    /// The window's command: a value (as the window sends today) or JSON text
+    /// (JSON.stringify), and no value for "left the squad" (null).
+    #[test]
+    fn the_window_publishes_values_or_json_text() {
+        tauri::async_runtime::block_on(async {
+            assert!(!link_publish("progress".into(), Some(json!({})), None).await, "not hosting");
+            let main_rec = Rec::new();
+            let screen_rec = Rec::new();
+            let server = Arc::new(main_pc(&main_rec, None).await);
+            *server_cell().lock().unwrap() = Some(server.clone());
+            assert!(link_publish("progress".into(), Some(json!({ "completed": ["q1"] })), None).await);
+            assert!(link_publish("planner".into(), None, Some(r#"{"steps":[1]}"#.into())).await);
+            assert!(!link_publish("planner".into(), None, Some("{oops".into())).await, "bad JSON text is refused");
+            assert!(link_publish("squad".into(), None, None).await, "null: the squad was left");
+            assert!(!link_publish("tracker-token".into(), Some(json!(1)), None).await);
+            let _client = screen_pc(&screen_rec, server.tcp_port, DEV);
+            let req = main_rec.wait_for("link-request", |_| true).await;
+            server.answer(req["id"].as_str().unwrap(), true);
+            let progress = screen_rec.wait_for(STATE_EVENT, |v| v["key"] == "progress").await;
+            assert_eq!(progress["value"], json!({ "completed": ["q1"] }));
+            let planner = screen_rec.wait_for(STATE_EVENT, |v| v["key"] == "planner").await;
+            assert_eq!(planner["value"], json!({ "steps": [1] }));
+            let squad = screen_rec.wait_for(STATE_EVENT, |v| v["key"] == "squad").await;
+            assert_eq!(squad["value"], Value::Null);
+            link_host_stop();
         });
     }
 

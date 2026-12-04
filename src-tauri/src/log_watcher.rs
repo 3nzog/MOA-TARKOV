@@ -18,50 +18,136 @@
 //
 // Last-processed file paths + byte offsets are persisted to
 // `<app-data>/log_watcher_state.json` so restart doesn't re-emit events for
-// sessions already seen. Malformed JSON is logged to stderr and skipped — the
-// watcher keeps running.
+// sessions already seen. They are saved at most every SAVE_EVERY and when the
+// watcher stops; after a crash the last few seconds can come again, which the
+// UI de-duplicates by `logTime`. Malformed JSON is logged to stderr and
+// skipped — the watcher keeps running.
+//
+// The followed logs are polled: Windows sends no change event while the game
+// appends to a log it keeps open. The polling is quick while the game writes
+// and slow once the whole session has been quiet for a while (POLL_IDLE).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 
 use notify::{EventKind, RecursiveMode, Watcher};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::eft_config;
 
-const POLL_INTERVAL: Duration = Duration::from_millis(400);
+/// How often a followed log is polled while its session's logs are growing.
+const POLL_ACTIVE: Duration = Duration::from_millis(400);
+/// How often once the session has been quiet for ACTIVE_FOR (the game closed,
+/// or left in the menus): about 12× fewer wake-ups. At worst the first event
+/// after such a pause comes 5 s late; while a raid is played the game writes
+/// to the session every minute or two, so it stays on POLL_ACTIVE.
+const POLL_IDLE: Duration = Duration::from_secs(5);
+/// A session is active this long after any of its logs last grew. The whole
+/// session folder counts, not each log: the push-notification log can stay
+/// quiet for half an hour in the middle of play.
+const ACTIVE_FOR: Duration = Duration::from_secs(5 * 60);
 /// A log written to this recently is followed closely even outside the newest
 /// session (a session that runs past midnight, a clock change).
 const RECENT: Duration = Duration::from_secs(12 * 3600);
 /// How often a followed log checks whether its session is still the game's.
-const STALE_CHECK_EVERY: u32 = 150; // × POLL_INTERVAL ≈ 1 min
+const STALE_CHECK_EVERY: Duration = Duration::from_secs(60);
+/// The read offsets are saved at most this often (and when the watcher stops).
+const SAVE_EVERY: Duration = Duration::from_secs(10);
+
+/// Milliseconds on a clock that starts with the process and never jumps: a
+/// change of the PC's clock must not make a session look quiet or active.
+fn clock_ms() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    u64::try_from(START.get_or_init(Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// How long a tail waits before it looks again, given when its session's logs
+/// last grew (both on `clock_ms`).
+fn poll_interval(last_growth_ms: u64, now_ms: u64) -> Duration {
+    if Duration::from_millis(now_ms.saturating_sub(last_growth_ms)) < ACTIVE_FOR {
+        POLL_ACTIVE
+    } else {
+        POLL_IDLE
+    }
+}
+
+/// Whether a folder entry is a folder, from the listing itself: `Path::is_dir`
+/// opens every entry once more, and the logs folder has hundreds. A link is
+/// still followed, as `is_dir` does.
+pub(crate) fn entry_is_dir(entry: &fs::DirEntry) -> bool {
+    match entry.file_type() {
+        Ok(t) if !t.is_symlink() => t.is_dir(),
+        _ => entry.path().is_dir(),
+    }
+}
+
+/// The same for a file (`Path::is_file`).
+pub(crate) fn entry_is_file(entry: &fs::DirEntry) -> bool {
+    match entry.file_type() {
+        Ok(t) if !t.is_symlink() => t.is_file(),
+        _ => entry.path().is_file(),
+    }
+}
 
 /// The game makes a session folder each time it starts ("log_2026.11.19_14-15-40_…"),
 /// so the newest one sorts last.
 fn newest_session(root: &Path) -> Option<PathBuf> {
-    fs::read_dir(root).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).max()
+    fs::read_dir(root).ok()?.flatten().filter(entry_is_dir).map(|e| e.path()).max()
+}
+
+/// Whether `path` is in the game's newest session folder.
+fn in_newest(root: &Path, path: &Path, newest: Option<&Path>) -> bool {
+    newest.is_some_and(|n| crate::startup::session_dir(root, path).as_deref() == Some(n))
+}
+
+/// Whether a log last written at `modified` was written to lately.
+fn written_lately(modified: Option<SystemTime>) -> bool {
+    modified.and_then(|t| t.elapsed().ok()).is_some_and(|age| age < RECENT)
 }
 
 /// Whether a log is worth reading again and again: it is in the game's newest
 /// session, or was written to lately. Every other log is read once and left —
 /// the game PC had hundreds of old logs, each reopened every 0.4 s, forever.
 fn keep_following(root: &Path, path: &Path, newest: Option<&Path>) -> bool {
-    let in_newest = newest.is_some_and(|n| crate::startup::session_dir(root, path).as_deref() == Some(n));
-    let recent = fs::metadata(path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.elapsed().ok())
-        .is_some_and(|age| age < RECENT);
-    in_newest || recent
+    in_newest(root, path, newest) || written_lately(fs::metadata(path).and_then(|m| m.modified()).ok())
 }
+
+/// A log found under the logs folder, with what the folder listing says of it.
+struct LogFile {
+    path: PathBuf,
+    len: u64,
+    modified: Option<SystemTime>,
+}
+
+/// Every log the watcher reads under `dir`, session folders included. The size
+/// and write time come with the listing: no log is opened.
+fn collect_logs(dir: &Path, out: &mut Vec<LogFile>) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if entry_is_dir(&entry) {
+            collect_logs(&path, out);
+        } else if is_application_log(&path) {
+            // A link's own metadata says nothing of the log it points to.
+            let link = entry.file_type().is_ok_and(|t| t.is_symlink());
+            let meta = if link { fs::metadata(&path) } else { entry.metadata() }.ok();
+            out.push(LogFile {
+                len: meta.as_ref().map_or(0, |m| m.len()),
+                modified: meta.and_then(|m| m.modified().ok()),
+                path,
+            });
+        }
+    }
+}
+
 const STATE_FILE: &str = "log_watcher_state.json";
 
 static CANCEL: OnceLock<Mutex<Option<Arc<AtomicBool>>>> = OnceLock::new();
@@ -179,26 +265,162 @@ struct QuestEvent {
     log_time: Option<String>,
 }
 
-type Offsets = HashMap<PathBuf, u64>;
-
-fn load_state(state_path: &Path) -> Offsets {
-    fs::read_to_string(state_path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<HashMap<String, u64>>(&s).ok())
-        .map(|m| m.into_iter().map(|(k, v)| (PathBuf::from(k), v)).collect())
-        .unwrap_or_default()
+/// Writes `data` to a temporary file next to `path`, then renames it over
+/// `path`: a crash or a full disk mid-write never leaves a cut-off file.
+fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    fs::write(&tmp, data)?;
+    fs::rename(&tmp, path)
 }
 
-fn save_state(state_path: &Path, offsets: &Offsets) {
-    let serializable: HashMap<String, u64> = offsets
-        .iter()
-        .map(|(k, v)| (k.to_string_lossy().into_owned(), *v))
-        .collect();
-    if let Ok(json) = serde_json::to_string(&serializable) {
-        if let Some(parent) = state_path.parent() {
-            let _ = fs::create_dir_all(parent);
+/// How far each log has been read. One per process: a watcher restarted on
+/// another folder keeps the same map, so two runs never save over each other.
+struct OffsetStore {
+    path: PathBuf,
+    map: Mutex<HashMap<PathBuf, u64>>,
+    /// Changed since the last save.
+    dirty: AtomicBool,
+    /// One save at a time: they share the temporary file.
+    saving: Mutex<()>,
+}
+
+impl OffsetStore {
+    fn load(path: PathBuf) -> Self {
+        let map = fs::read_to_string(&path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<HashMap<String, u64>>(&s).ok())
+            .map(|m| m.into_iter().map(|(k, v)| (PathBuf::from(k), v)).collect())
+            .unwrap_or_default();
+        OffsetStore {
+            path,
+            map: Mutex::new(map),
+            dirty: AtomicBool::new(false),
+            saving: Mutex::new(()),
         }
-        let _ = fs::write(state_path, json);
+    }
+
+    fn get(&self, log: &Path) -> u64 {
+        self.map.lock().ok().and_then(|m| m.get(log).copied()).unwrap_or(0)
+    }
+
+    fn set(&self, log: &Path, offset: u64) {
+        if let Ok(mut m) = self.map.lock() {
+            if m.insert(log.to_path_buf(), offset) != Some(offset) {
+                self.dirty.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Drops the logs under `root` that are gone, so the file does not grow
+    /// forever. `present` is what the listing of `root` just found; only the
+    /// entries missing from it are checked on disk. Other folders (one used
+    /// before, maybe on a drive not plugged in) are left alone.
+    fn prune(&self, root: &Path, present: &HashSet<PathBuf>) {
+        let unlisted: Vec<PathBuf> = match self.map.lock() {
+            Ok(m) => m
+                .keys()
+                .filter(|p| p.starts_with(root) && !present.contains(*p))
+                .cloned()
+                .collect(),
+            Err(_) => return,
+        };
+        let gone: Vec<PathBuf> = unlisted.into_iter().filter(|p| matches!(p.try_exists(), Ok(false))).collect();
+        if gone.is_empty() {
+            return;
+        }
+        if let Ok(mut m) = self.map.lock() {
+            for p in &gone {
+                m.remove(p);
+            }
+            self.dirty.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Saves the offsets when something changed since the last save.
+    fn flush(&self) {
+        let _one = self.saving.lock().unwrap_or_else(|e| e.into_inner());
+        let json = {
+            let Ok(m) = self.map.lock() else { return };
+            if !self.dirty.swap(false, Ordering::Relaxed) {
+                return;
+            }
+            let serializable: HashMap<String, u64> = m
+                .iter()
+                .map(|(k, v)| (k.to_string_lossy().into_owned(), *v))
+                .collect();
+            serde_json::to_string(&serializable)
+        };
+        let saved = json
+            .map_err(std::io::Error::other)
+            .and_then(|j| write_atomic(&self.path, j.as_bytes()));
+        if let Err(e) = saved {
+            eprintln!("[log_watcher] saving {} failed: {}", self.path.display(), e);
+            // Tried again on the next tick.
+            self.dirty.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+static OFFSETS: OnceLock<Arc<OffsetStore>> = OnceLock::new();
+
+fn offset_store(app: &AppHandle) -> Arc<OffsetStore> {
+    OFFSETS
+        .get_or_init(|| {
+            let path = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| PathBuf::from("."))
+                .join(STATE_FILE);
+            Arc::new(OffsetStore::load(path))
+        })
+        .clone()
+}
+
+/// When the logs of each session folder last grew (on `clock_ms`), shared by
+/// the tails of that session.
+#[derive(Default)]
+struct SessionActivity(Mutex<HashMap<PathBuf, Arc<AtomicU64>>>);
+
+impl SessionActivity {
+    /// The mark of the session `log` is in, set to now: a log starting to be
+    /// followed is a sign of life (a new log, or one written to again).
+    fn mark_for(&self, root: &Path, log: &Path) -> Arc<AtomicU64> {
+        let session = crate::startup::session_dir(root, log).unwrap_or_else(|| log.to_path_buf());
+        let mark = self
+            .0
+            .lock()
+            .map(|mut m| m.entry(session).or_default().clone())
+            .unwrap_or_default();
+        mark.store(clock_ms(), Ordering::Relaxed);
+        mark
+    }
+}
+
+/// What the threads of one watcher run share.
+struct Run {
+    app: AppHandle,
+    root: PathBuf,
+    cancel: Arc<AtomicBool>,
+    offsets: Arc<OffsetStore>,
+    /// The logs that have a tail thread.
+    tailed: Mutex<HashSet<PathBuf>>,
+    activity: SessionActivity,
+}
+
+impl Run {
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
+    fn untail(&self, log: &Path) {
+        if let Ok(mut t) = self.tailed.lock() {
+            t.remove(log);
+        }
     }
 }
 
@@ -385,7 +607,7 @@ pub fn process_file(
             continue;
         }
 
-        if let Some(_) = pending {
+        if pending.is_some() {
             if line.starts_with('{') {
                 in_json = true;
                 json_buf.clear();
@@ -449,128 +671,112 @@ pub fn process_file(
     Ok(start + bytes_read)
 }
 
-fn tail_loop(
-    app: AppHandle,
-    state_path: PathBuf,
-    offsets: Arc<Mutex<Offsets>>,
-    path: PathBuf,
-    cancel: Arc<AtomicBool>,
-    root: PathBuf,
-    tailed: Arc<Mutex<Vec<PathBuf>>>,
-) {
-    let mut ticks: u32 = 0;
+fn tail_loop(run: Arc<Run>, path: PathBuf) {
+    let activity = run.activity.mark_for(&run.root, &path);
+    let mut stale_checked = Instant::now();
     loop {
-        if cancel.load(Ordering::Relaxed) {
+        if run.cancelled() {
             return;
         }
         // A newer session started (the game was reopened) and this log is
         // quiet: stop reading it. Written to again, the folder watcher picks
         // it up once more.
-        ticks = ticks.wrapping_add(1);
-        if ticks.is_multiple_of(STALE_CHECK_EVERY) && !keep_following(&root, &path, newest_session(&root).as_deref()) {
-            if let Ok(mut t) = tailed.lock() {
-                t.retain(|p| p != &path);
+        if stale_checked.elapsed() >= STALE_CHECK_EVERY {
+            stale_checked = Instant::now();
+            if !keep_following(&run.root, &path, newest_session(&run.root).as_deref()) {
+                run.untail(&path);
+                return;
             }
-            return;
         }
-        let start = offsets
-            .lock()
-            .ok()
-            .and_then(|m| m.get(&path).copied())
-            .unwrap_or(0);
-        match process_file(&app, &path, start) {
+        let start = run.offsets.get(&path);
+        // The size first: opening and reading a log that did not grow was
+        // most of what a poll cost.
+        let read = fs::metadata(&path).and_then(|m| {
+            if m.len() == start {
+                Ok(start)
+            } else {
+                process_file(&run.app, &path, start)
+            }
+        });
+        match read {
             Ok(new_offset) => {
                 if new_offset != start {
-                    if let Ok(mut m) = offsets.lock() {
-                        m.insert(path.clone(), new_offset);
-                        save_state(&state_path, &m);
-                    }
+                    run.offsets.set(&path, new_offset);
+                    activity.store(clock_ms(), Ordering::Relaxed);
                 }
             }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // Deleted or renamed. Created again, the folder watcher
+                // follows it anew.
+                run.untail(&path);
+                return;
+            }
             Err(e) => {
-                // File might not be there yet, or transient IO. Don't spin.
+                // Transient IO (the file is busy). Don't spin.
                 eprintln!("[log_watcher] read {} failed: {}", path.display(), e);
-                if cancel.load(Ordering::Relaxed) {
+                if run.cancelled() {
                     return;
                 }
                 thread::sleep(Duration::from_secs(2));
             }
         }
-        if cancel.load(Ordering::Relaxed) {
+        if run.cancelled() {
             return;
         }
-        thread::sleep(POLL_INTERVAL);
+        thread::sleep(poll_interval(activity.load(Ordering::Relaxed), clock_ms()));
     }
 }
 
 /// The logs already there: the game's current session is followed; every
 /// older log is read once, in the background, from where it was left.
-fn scan_existing(
-    app: &AppHandle,
-    state_path: &Path,
-    offsets: &Arc<Mutex<Offsets>>,
-    tailed: &Arc<Mutex<Vec<PathBuf>>>,
-    root: &Path,
-    cancel: Arc<AtomicBool>,
-) {
-    fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(it) = fs::read_dir(dir) else { return };
-        for entry in it.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                collect(&p, out);
-            } else if is_application_log(&p) {
-                out.push(p);
-            }
-        }
-    }
+fn scan_existing(run: &Arc<Run>) {
     let mut logs = Vec::new();
-    collect(root, &mut logs);
-    let newest = newest_session(root);
-    let (follow, once): (Vec<PathBuf>, Vec<PathBuf>) = logs.into_iter().partition(|p| keep_following(root, p, newest.as_deref()));
-    for p in follow {
-        start_tail(app.clone(), state_path.to_path_buf(), offsets.clone(), tailed.clone(), p, cancel.clone(), root.to_path_buf());
+    collect_logs(&run.root, &mut logs);
+    // An empty listing may be a folder that could not be read: prune nothing.
+    if !logs.is_empty() {
+        let present: HashSet<PathBuf> = logs.iter().map(|l| l.path.clone()).collect();
+        run.offsets.prune(&run.root, &present);
+    }
+    let newest = newest_session(&run.root);
+    // The listing's write time is right for every log but the ones the game
+    // has open, and those are in its newest session.
+    let (follow, once): (Vec<LogFile>, Vec<LogFile>) = logs
+        .into_iter()
+        .partition(|l| in_newest(&run.root, &l.path, newest.as_deref()) || written_lately(l.modified));
+    for l in follow {
+        start_tail(run, l.path);
     }
     if once.is_empty() {
         return;
     }
-    let (app, state_path, offsets) = (app.clone(), state_path.to_path_buf(), offsets.clone());
+    let run = run.clone();
     thread::spawn(move || {
-        for path in once {
-            if cancel.load(Ordering::Relaxed) {
+        for log in once {
+            if run.cancelled() {
                 return;
             }
-            let start = offsets.lock().ok().and_then(|m| m.get(&path).copied()).unwrap_or(0);
-            if let Ok(new_offset) = process_file(&app, &path, start) {
+            let start = run.offsets.get(&log.path);
+            // Read to the end already (nearly all of them): not even opened.
+            if log.len == start {
+                continue;
+            }
+            if let Ok(new_offset) = process_file(&run.app, &log.path, start) {
                 if new_offset != start {
-                    if let Ok(mut m) = offsets.lock() {
-                        m.insert(path.clone(), new_offset);
-                        save_state(&state_path, &m);
-                    }
+                    run.offsets.set(&log.path, new_offset);
                 }
             }
         }
     });
 }
 
-fn start_tail(
-    app: AppHandle,
-    state_path: PathBuf,
-    offsets: Arc<Mutex<Offsets>>,
-    tailed: Arc<Mutex<Vec<PathBuf>>>,
-    path: PathBuf,
-    cancel: Arc<AtomicBool>,
-    root: PathBuf,
-) {
-    if let Ok(mut t) = tailed.lock() {
-        if t.contains(&path) {
+fn start_tail(run: &Arc<Run>, path: PathBuf) {
+    if let Ok(mut t) = run.tailed.lock() {
+        if !t.insert(path.clone()) {
             return;
         }
-        t.push(path.clone());
     }
-    thread::spawn(move || {
-        tail_loop(app, state_path, offsets, path, cancel, root, tailed);
-    });
+    let run = run.clone();
+    thread::spawn(move || tail_loop(run, path));
 }
 
 /// Restart the watcher with a specific logs directory. Signals any threads
@@ -586,85 +792,82 @@ pub fn restart(app: AppHandle, logs_dir: PathBuf) {
         *cell = Some(cancel.clone());
         cancel
     };
+    // What the previous run read is saved now, not on its next tick.
+    if let Some(offsets) = OFFSETS.get() {
+        offsets.flush();
+    }
 
     thread::spawn(move || {
-        let state_path = app
-            .path()
-            .app_data_dir()
-            .unwrap_or_else(|_| PathBuf::from("."))
-            .join(STATE_FILE);
-        let offsets = Arc::new(Mutex::new(load_state(&state_path)));
-        let tailed: Arc<Mutex<Vec<PathBuf>>> = Arc::new(Mutex::new(Vec::new()));
+        let run = Arc::new(Run {
+            offsets: offset_store(&app),
+            app,
+            root: logs_dir,
+            cancel,
+            tailed: Mutex::new(HashSet::new()),
+            activity: SessionActivity::default(),
+        });
 
         // Tail every existing application.log under the logs root. The persisted
         // offset ensures we don't re-emit events for sessions already processed.
-        scan_existing(&app, &state_path, &offsets, &tailed, &logs_dir, cancel.clone());
+        scan_existing(&run);
 
         // The game's session folders already there: a new one means the game
         // has just started (EFT makes one each time it starts).
-        let sessions: Arc<Mutex<std::collections::HashSet<PathBuf>>> = Arc::new(Mutex::new(
-            fs::read_dir(&logs_dir)
-                .map(|it| it.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
+        let sessions: Mutex<HashSet<PathBuf>> = Mutex::new(
+            fs::read_dir(&run.root)
+                .map(|it| it.flatten().filter(entry_is_dir).map(|e| e.path()).collect())
                 .unwrap_or_default(),
-        ));
-        let root_for_watcher = logs_dir.clone();
-        let tail_root = logs_dir.clone();
+        );
 
         // Watch for newly-created log files.
-        let app_for_watcher = app.clone();
-        let state_for_watcher = state_path.clone();
-        let offsets_for_watcher = offsets.clone();
-        let tailed_for_watcher = tailed.clone();
-        let cancel_for_watcher = cancel.clone();
-        let mut watcher = match notify::recommended_watcher(
-            move |res: notify::Result<notify::Event>| match res {
-                Ok(ev) => {
-                    if matches!(ev.kind, EventKind::Create(_)) {
-                        for path in &ev.paths {
-                            let Some(dir) = crate::startup::session_dir(&root_for_watcher, path) else { continue };
-                            if sessions.lock().unwrap().insert(dir) {
-                                let _ = app_for_watcher.emit(crate::startup::GAME_LAUNCHED, serde_json::json!({}));
-                            }
-                        }
-                    }
-                    if matches!(ev.kind, EventKind::Create(_) | EventKind::Modify(_)) {
-                        for path in ev.paths {
-                            if is_application_log(&path) {
-                                start_tail(
-                                    app_for_watcher.clone(),
-                                    state_for_watcher.clone(),
-                                    offsets_for_watcher.clone(),
-                                    tailed_for_watcher.clone(),
-                                    path,
-                                    cancel_for_watcher.clone(),
-                                    tail_root.clone(),
-                                );
-                            }
+        let run_for_watcher = run.clone();
+        let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
+            Ok(ev) => {
+                let run = &run_for_watcher;
+                // Replaced by a watcher on another folder: nothing more to say.
+                if run.cancelled() {
+                    return;
+                }
+                if matches!(ev.kind, EventKind::Create(_)) {
+                    for path in &ev.paths {
+                        let Some(dir) = crate::startup::session_dir(&run.root, path) else { continue };
+                        if sessions.lock().unwrap().insert(dir) {
+                            let _ = run.app.emit(crate::startup::GAME_LAUNCHED, serde_json::json!({}));
                         }
                     }
                 }
-                Err(e) => eprintln!("[log_watcher] notify error: {}", e),
+                if matches!(ev.kind, EventKind::Create(_) | EventKind::Modify(_)) {
+                    for path in ev.paths {
+                        if is_application_log(&path) {
+                            start_tail(run, path);
+                        }
+                    }
+                }
+            }
+            Err(e) => eprintln!("[log_watcher] notify error: {}", e),
+        });
+        let watcher = match watcher {
+            Ok(mut w) => match w.watch(&run.root, RecursiveMode::Recursive) {
+                Ok(()) => Some(w),
+                Err(e) => {
+                    eprintln!("[log_watcher] failed to watch {}: {}", run.root.display(), e);
+                    None
+                }
             },
-        ) {
-            Ok(w) => w,
             Err(e) => {
                 eprintln!("[log_watcher] failed to start notify watcher: {}", e);
-                return;
+                None
             }
         };
 
-        if let Err(e) = watcher.watch(&logs_dir, RecursiveMode::Recursive) {
-            eprintln!("[log_watcher] failed to watch {}: {}", logs_dir.display(), e);
-            return;
+        // Keep the watcher alive until cancelled, saving the offsets read
+        // meanwhile (the tails only mark them changed).
+        while !run.cancelled() {
+            thread::sleep(SAVE_EVERY);
+            run.offsets.flush();
         }
-
-        // Keep watcher alive until cancelled.
-        loop {
-            if cancel.load(Ordering::Relaxed) {
-                return;
-            }
-            thread::sleep(Duration::from_secs(60));
-        }
+        run.offsets.flush();
+        drop(watcher);
     });
 }
 
@@ -684,31 +887,12 @@ pub fn start_with_resolver(app: AppHandle, logs_dir: Result<PathBuf, String>) {
 /// Returns Ok(count_of_files_processed). Per-file IO errors are logged to
 /// stderr and skipped — a single bad file doesn't abort the whole replay.
 pub fn replay_past_logs(app: &AppHandle, logs_dir: &Path) -> Result<usize, String> {
-    fn collect(dir: &Path, out: &mut Vec<(PathBuf, std::time::SystemTime)>) {
-        let entries = match fs::read_dir(dir) {
-            Ok(it) => it,
-            Err(_) => return,
-        };
-        for entry in entries.flatten() {
-            let p = entry.path();
-            if p.is_dir() {
-                collect(&p, out);
-            } else if is_application_log(&p) {
-                let mtime = entry
-                    .metadata()
-                    .and_then(|m| m.modified())
-                    .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
-                out.push((p, mtime));
-            }
-        }
-    }
-
-    let mut files: Vec<(PathBuf, std::time::SystemTime)> = Vec::new();
-    collect(logs_dir, &mut files);
-    files.sort_by_key(|(_, t)| *t);
+    let mut files = Vec::new();
+    collect_logs(logs_dir, &mut files);
+    files.sort_by_key(|l| l.modified.unwrap_or(SystemTime::UNIX_EPOCH));
 
     let mut processed = 0usize;
-    for (path, _) in &files {
+    for LogFile { path, .. } in &files {
         match process_file(app, path, 0) {
             Ok(_) => {
                 processed += 1;
@@ -724,7 +908,7 @@ pub fn replay_past_logs(app: &AppHandle, logs_dir: &Path) -> Result<usize, Strin
 /// What a log says about which side each raid was on: every raid start with
 /// its profile fingerprint, and every squad notification's side. The front end
 /// learns PMC vs Scav from these (state/raidHistory.ts `learnSides`).
-#[derive(Serialize, Default, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Default, Debug, PartialEq, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SideScan {
     raids: Vec<SideScanRaid>,
@@ -733,14 +917,22 @@ pub struct SideScan {
     ends: Vec<SideScanEnd>,
 }
 
-#[derive(Serialize, Debug, PartialEq)]
+impl SideScan {
+    fn append(&mut self, other: SideScan) {
+        self.raids.extend(other.raids);
+        self.groups.extend(other.groups);
+        self.ends.extend(other.ends);
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SideScanEnd {
     location: Option<String>,
     log_time: Option<String>,
 }
 
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SideScanRaid {
     location: Option<String>,
@@ -748,10 +940,11 @@ pub struct SideScanRaid {
     log_time: Option<String>,
 }
 
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct SideScanGroup {
-    side: &'static str,
+    /// "pmc" or "scav" (group_raid_side).
+    side: String,
     log_time: Option<String>,
 }
 
@@ -777,7 +970,7 @@ fn scan_sides_in_text(text: &str, out: &mut SideScan) {
                     match kind {
                         Kind::Group => {
                             if let Some(side) = group_raid_side(&v) {
-                                out.groups.push(SideScanGroup { side, log_time: time });
+                                out.groups.push(SideScanGroup { side: side.to_string(), log_time: time });
                             }
                         }
                         Kind::End => {
@@ -826,10 +1019,15 @@ fn scan_sides_in_text(text: &str, out: &mut SideScan) {
 /// megabyte for months of play, so it runs on every start: PMC vs Scav is then
 /// known without the player first running "Sync past logs".
 #[tauri::command]
-pub async fn scan_raid_sides(state: State<'_, eft_config::EftConfigState>) -> Result<SideScan, String> {
+pub async fn scan_raid_sides(app: AppHandle, state: State<'_, eft_config::EftConfigState>) -> Result<SideScan, String> {
     let cfg = state.0.lock().map_err(|e| e.to_string())?.clone();
-    let logs_dir = eft_config::resolve_logs_dir(&cfg)?;
-    tauri::async_runtime::spawn_blocking(move || scan_sides_in_dir(&logs_dir)).await.map_err(|e| e.to_string())
+    let cache = side_cache_path(&app);
+    tauri::async_runtime::spawn_blocking(move || -> Result<SideScan, String> {
+        let logs_dir = eft_config::resolve_logs_dir(&cfg)?;
+        Ok(scan_sides_in_dir(&logs_dir, cache.as_deref()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The same scan, for the linked PC (blocking; None when the logs folder is unknown).
@@ -837,42 +1035,129 @@ pub fn scan_sides_for(app: &AppHandle) -> Option<SideScan> {
     let state = app.try_state::<eft_config::EftConfigState>()?;
     let cfg = state.0.lock().ok()?.clone();
     let logs_dir = eft_config::resolve_logs_dir(&cfg).ok()?;
-    Some(scan_sides_in_dir(&logs_dir))
+    Some(scan_sides_in_dir(&logs_dir, side_cache_path(app).as_deref()))
 }
 
-fn scan_sides_in_dir(logs_dir: &Path) -> SideScan {
-    {
-        fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
-            let Ok(entries) = fs::read_dir(dir) else { return };
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.is_dir() {
-                    collect(&p, out);
-                } else if is_application_log(&p) {
-                    out.push(p);
-                }
-            }
-        }
-        let mut files = Vec::new();
-        collect(logs_dir, &mut files);
-        let mut scan = SideScan::default();
-        for f in files {
-            if let Ok(text) = fs::read_to_string(&f) {
-                scan_sides_in_text(&text, &mut scan);
-            }
-        }
-        scan
+/// What each old log said about raid sides (see `scan_sides_in_dir`).
+const SIDE_CACHE_FILE: &str = "log_side_scan_cache.json";
+/// Bump when `scan_sides_in_text` changes what it collects: an older cache is
+/// then ignored and every log read again.
+const SIDE_CACHE_VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize, Default)]
+struct SideCache {
+    version: u32,
+    /// By log path.
+    files: HashMap<String, SideCacheEntry>,
+}
+
+/// One log's scan, valid while the log keeps this size and write time.
+#[derive(Serialize, Deserialize)]
+struct SideCacheEntry {
+    len: u64,
+    /// Last write time, in ns since the Unix epoch.
+    modified: u64,
+    scan: SideScan,
+}
+
+fn side_cache_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|d| d.join(SIDE_CACHE_FILE))
+}
+
+fn load_side_cache(path: &Path) -> SideCache {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<SideCache>(&s).ok())
+        .filter(|c| c.version == SIDE_CACHE_VERSION)
+        .unwrap_or_default()
+}
+
+fn nanos_since_epoch(t: SystemTime) -> Option<u64> {
+    let since = t.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+    u64::try_from(since.as_nanos()).ok()
+}
+
+/// What one log says about raid sides; None when it cannot be read right now
+/// (it is then read again next time).
+fn read_sides(path: &Path) -> Option<SideScan> {
+    let mut out = SideScan::default();
+    match fs::read_to_string(path) {
+        Ok(text) => scan_sides_in_text(&text, &mut out),
+        // Not UTF-8: it says nothing, as before.
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {}
+        Err(_) => return None,
     }
+    Some(out)
+}
+
+/// Every log's raid sides, in listing order. With a cache (`cache_path`), a
+/// log of an older session is read once: its scan is kept by its size and
+/// write time, and only the game's newest session is read every time (months
+/// of logs are ~12 MB; a session, a few hundred KB).
+fn scan_sides_in_dir(logs_dir: &Path, cache_path: Option<&Path>) -> SideScan {
+    // The start and a link connection can scan at the same time: one at a
+    // time, so they do not write the cache over each other.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+
+    let mut files = Vec::new();
+    collect_logs(logs_dir, &mut files);
+    let newest = newest_session(logs_dir);
+    let mut old = cache_path.map(load_side_cache).unwrap_or_default();
+    let mut fresh: HashMap<String, SideCacheEntry> = HashMap::with_capacity(files.len());
+    let mut changed = false;
+    let mut scan = SideScan::default();
+    for f in files {
+        let key = f.path.to_string_lossy().into_owned();
+        // The game may still be writing its newest session, and the folder
+        // listing lags behind a file kept open: read every time, never cached.
+        let live = newest.as_deref().is_some_and(|n| f.path.starts_with(n));
+        let stamp = f.modified.and_then(nanos_since_epoch).filter(|_| !live);
+        let cached = stamp.and_then(|s| old.files.remove(&key).filter(|e| e.len == f.len && e.modified == s));
+        let file_scan = match cached {
+            Some(entry) => {
+                let s = entry.scan.clone();
+                fresh.insert(key, entry);
+                s
+            }
+            None => {
+                let Some(found) = read_sides(&f.path) else { continue };
+                if let Some(modified) = stamp {
+                    fresh.insert(key, SideCacheEntry { len: f.len, modified, scan: found.clone() });
+                    changed = true;
+                }
+                found
+            }
+        };
+        scan.append(file_scan);
+    }
+    // Logs that are gone (or now in the newest session) leave the cache too.
+    changed |= !old.files.is_empty();
+    if let (true, Some(path)) = (changed, cache_path) {
+        let cache = SideCache { version: SIDE_CACHE_VERSION, files: fresh };
+        let saved = serde_json::to_vec(&cache)
+            .map_err(std::io::Error::other)
+            .and_then(|json| write_atomic(path, &json));
+        if let Err(e) = saved {
+            eprintln!("[log_watcher] saving {} failed: {}", path.display(), e);
+        }
+    }
+    scan
 }
 
 #[tauri::command]
-pub fn replay_past_logs_cmd(
+pub async fn replay_past_logs_cmd(
     app: AppHandle,
-    state: State<eft_config::EftConfigState>,
+    state: State<'_, eft_config::EftConfigState>,
 ) -> Result<usize, String> {
     let cfg = state.0.lock().map_err(|e| e.to_string())?.clone();
-    let logs_dir = eft_config::resolve_logs_dir(&cfg)?;
-    replay_past_logs(&app, &logs_dir)
+    // Hundreds of logs, about 12 MB: off the window's thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let logs_dir = eft_config::resolve_logs_dir(&cfg)?;
+        replay_past_logs(&app, &logs_dir)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -899,6 +1184,178 @@ mod tests {
     }
 
     use super::*;
+
+    /// An empty folder of its own for one test.
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("moa-{}-{}", name, std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn polls_quickly_only_while_the_session_grows() {
+        let min = 60_000;
+        assert_eq!(poll_interval(0, 0), POLL_ACTIVE);
+        assert_eq!(poll_interval(10 * min, 14 * min), POLL_ACTIVE);
+        assert_eq!(poll_interval(10 * min, 15 * min), POLL_IDLE);
+        assert_eq!(poll_interval(10 * min, 600 * min), POLL_IDLE);
+        // Marked by another tail between this one's two reads of the clock.
+        assert_eq!(poll_interval(5_000, 4_000), POLL_ACTIVE);
+    }
+
+    /// The push-notification log can stay quiet for half an hour in the
+    /// middle of play: its tail goes by the whole session, not by itself.
+    #[test]
+    fn the_logs_of_a_session_share_one_activity_mark() {
+        let root = Path::new(r"C:\Games\EFT\Logs");
+        let session = root.join("log_2026.11.19_14-15-40_1.3.0.2.48779");
+        let other = root.join("log_2026.11.18_21-43-38_1.3.0.2.48779");
+        let activity = SessionActivity::default();
+        let app = activity.mark_for(root, &session.join("2026.11.19_14-15-40_1.3.0.2.48779 application_000.log"));
+        let push = activity.mark_for(root, &session.join("2026.11.19_14-15-40_1.3.0.2.48779 push-notifications_000.log"));
+        let old = activity.mark_for(root, &other.join("2026.11.18_21-43-38_1.3.0.2.48779 application_000.log"));
+        assert!(Arc::ptr_eq(&app, &push));
+        assert!(!Arc::ptr_eq(&app, &old));
+        // The application log grew just now: the quiet push log polls quickly too.
+        let now = 60 * 60_000;
+        app.store(now, Ordering::Relaxed);
+        assert_eq!(poll_interval(push.load(Ordering::Relaxed), now + 1_000), POLL_ACTIVE);
+        assert_eq!(poll_interval(push.load(Ordering::Relaxed), now + 5 * 60_000), POLL_IDLE);
+    }
+
+    #[test]
+    fn lists_the_logs_of_every_session_from_the_folder_listing() {
+        let root = temp_dir("collect");
+        let session = root.join("log_2026.11.19_14-15-40_1.3.0.2.48779");
+        fs::create_dir_all(&session).unwrap();
+        let log = session.join("2026.11.19_14-15-40_1.3.0.2.48779 application_000.log");
+        fs::write(&log, "12345").unwrap();
+        fs::write(session.join("2026.11.19_14-15-40_1.3.0.2.48779 errors_000.log"), "x").unwrap();
+        let notes = root.join("notes.txt");
+        fs::write(&notes, "x").unwrap();
+        let mut logs = Vec::new();
+        collect_logs(&root, &mut logs);
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].path, log);
+        assert_eq!(logs[0].len, 5);
+        assert!(written_lately(logs[0].modified));
+        let entries: Vec<fs::DirEntry> = fs::read_dir(&root).unwrap().flatten().collect();
+        let dir = entries.iter().find(|e| e.path() == session).unwrap();
+        let file = entries.iter().find(|e| e.path() == notes).unwrap();
+        assert!(entry_is_dir(dir) && !entry_is_file(dir));
+        assert!(entry_is_file(file) && !entry_is_dir(file));
+        assert_eq!(newest_session(&root), Some(session));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn offsets_are_saved_only_when_changed_and_forget_logs_that_are_gone() {
+        let dir = temp_dir("offsets");
+        let state = dir.join("app-data").join(STATE_FILE);
+        let kept = dir.join("kept application_000.log");
+        let gone = dir.join("gone application_000.log");
+        fs::write(&kept, "x").unwrap();
+        let saved = |path: &Path| -> HashMap<String, u64> { serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap() };
+
+        let store = OffsetStore::load(state.clone());
+        assert_eq!(store.get(&kept), 0);
+        store.flush();
+        assert!(!state.exists(), "nothing read, nothing written");
+        store.set(&kept, 10);
+        store.set(&gone, 20);
+        store.flush();
+        let on_disk = saved(&state);
+        assert_eq!(on_disk.len(), 2);
+        assert_eq!(on_disk[&*kept.to_string_lossy()], 10);
+        let mut tmp = state.as_os_str().to_owned();
+        tmp.push(".tmp");
+        assert!(!PathBuf::from(tmp).exists(), "written to a temporary file, then renamed");
+
+        // The same offset again is no change: nothing is written.
+        fs::remove_file(&state).unwrap();
+        store.set(&kept, 10);
+        store.flush();
+        assert!(!state.exists());
+
+        // A restart reads the offsets back; a log that is gone loses its entry,
+        // one in another folder (a drive not plugged in?) keeps it.
+        let elsewhere = temp_dir("offsets-elsewhere").join("x application_000.log");
+        store.set(&kept, 11);
+        store.set(&elsewhere, 30);
+        store.flush();
+        let again = OffsetStore::load(state.clone());
+        assert_eq!(again.get(&kept), 11);
+        assert_eq!(again.get(&gone), 20);
+        again.prune(&dir, &HashSet::new());
+        assert_eq!(again.get(&kept), 11, "still on disk: kept even when not listed");
+        assert_eq!(again.get(&gone), 0);
+        assert_eq!(again.get(&elsewhere), 30);
+        again.flush();
+        assert_eq!(saved(&state).len(), 2);
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(elsewhere.parent().unwrap());
+    }
+
+    /// A raid start as the application log writes it.
+    fn raid_start(time: &str, profile: &str, location: &str) -> String {
+        format!(
+            "{time}|1.3|Debug|application|TRACE-NetworkGameCreate profileStatus: 'Profileid: {profile}, Status: Busy, RaidMode: Online, Location: {location}, Sid: x'\n{time}|1.3|Info|application|GameStarted:90.89(90.89)\n"
+        )
+    }
+
+    fn sorted_keys(scan: &SideScan) -> Vec<String> {
+        let mut keys: Vec<String> = scan.raids.iter().map(|r| r.profile_key.clone()).collect();
+        keys.sort();
+        keys
+    }
+
+    fn sorted(mut keys: Vec<String>) -> Vec<String> {
+        keys.sort();
+        keys
+    }
+
+    #[test]
+    fn side_scan_reads_old_sessions_once_and_the_newest_every_time() {
+        let root = temp_dir("sides");
+        let old_dir = root.join("log_2026.11.18_21-43-38_1.3.0.2.48779");
+        let new_dir = root.join("log_2026.11.19_14-15-40_1.3.0.2.48779");
+        fs::create_dir_all(&old_dir).unwrap();
+        fs::create_dir_all(&new_dir).unwrap();
+        let old_log = old_dir.join("2026.11.18_21-43-38_1.3.0.2.48779 application_000.log");
+        let new_log = new_dir.join("2026.11.19_14-15-40_1.3.0.2.48779 application_000.log");
+        fs::write(&old_log, raid_start("2026-11-18 21:50:00.000", "aaaa", "bigmap")).unwrap();
+        fs::write(&new_log, raid_start("2026-11-19 14:20:00.000", "bbbb", "Sandbox")).unwrap();
+        let cache = root.join("app-data").join(SIDE_CACHE_FILE);
+
+        let first = scan_sides_in_dir(&root, Some(&cache));
+        assert_eq!(first, scan_sides_in_dir(&root, None), "the cache changes nothing in the result");
+        assert_eq!(sorted_keys(&first), sorted(vec![profile_key("aaaa"), profile_key("bbbb")]));
+        let kept = load_side_cache(&cache);
+        assert_eq!(kept.files.len(), 1, "only the older session is cached");
+        assert!(kept.files.contains_key(&*old_log.to_string_lossy()));
+
+        // Same size and write time: the old log comes from the cache, unread.
+        let stamp = fs::metadata(&old_log).unwrap().modified().unwrap();
+        fs::write(&old_log, raid_start("2026-11-18 21:50:00.000", "cccc", "bigmap")).unwrap();
+        File::options().write(true).open(&old_log).unwrap().set_modified(stamp).unwrap();
+        // The newest session is read every time.
+        fs::write(&new_log, raid_start("2026-11-19 14:20:00.000", "dddd", "Sandbox")).unwrap();
+        let second = scan_sides_in_dir(&root, Some(&cache));
+        assert_eq!(sorted_keys(&second), sorted(vec![profile_key("aaaa"), profile_key("dddd")]));
+
+        // Another size: read again.
+        fs::write(&old_log, raid_start("2026-11-18 21:50:00.000", "eeeeee", "bigmap")).unwrap();
+        let third = scan_sides_in_dir(&root, Some(&cache));
+        assert_eq!(sorted_keys(&third), sorted(vec![profile_key("eeeeee"), profile_key("dddd")]));
+
+        // A log that is gone leaves the cache.
+        fs::remove_dir_all(&old_dir).unwrap();
+        let fourth = scan_sides_in_dir(&root, Some(&cache));
+        assert_eq!(sorted_keys(&fourth), vec![profile_key("dddd")]);
+        assert!(load_side_cache(&cache).files.is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn matches_real_eft_filenames() {
@@ -1094,17 +1551,10 @@ mod tests {
     fn real_side_scan() {
         let Ok(dir) = std::env::var("MOA_LOGS_DIR") else { return };
         let mut files = Vec::new();
-        fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
-            let Ok(entries) = fs::read_dir(dir) else { return };
-            for e in entries.flatten() {
-                let p = e.path();
-                if p.is_dir() { collect(&p, out) } else if is_application_log(&p) { out.push(p) }
-            }
-        }
-        collect(Path::new(&dir), &mut files);
+        collect_logs(Path::new(&dir), &mut files);
         let mut scan = SideScan::default();
         for f in &files {
-            if let Ok(t) = fs::read_to_string(f) { scan_sides_in_text(&t, &mut scan); }
+            if let Ok(t) = fs::read_to_string(&f.path) { scan_sides_in_text(&t, &mut scan); }
         }
         let keys: std::collections::BTreeSet<_> = scan.raids.iter().map(|r| r.profile_key.clone()).collect();
         let scav = scan.groups.iter().filter(|g| g.side == "scav").count();
@@ -1113,5 +1563,21 @@ mod tests {
             .chain(scan.groups.iter().map(|g| format!("G|{}|{}", g.log_time.clone().unwrap_or_default(), g.side))).collect();
         std::fs::write(std::env::temp_dir().join("side-scan.txt"), out.join("
 ")).unwrap();
+
+        // What the cache saves: a scan without it, the one that fills it, one that uses it.
+        let cache = std::env::temp_dir().join(format!("moa-side-cache-{}.json", std::process::id()));
+        let _ = fs::remove_file(&cache);
+        let timed = |cache: Option<&Path>| {
+            let t = Instant::now();
+            let s = scan_sides_in_dir(Path::new(&dir), cache);
+            (s, t.elapsed())
+        };
+        let (plain, uncached) = timed(None);
+        let (filled, filling) = timed(Some(&cache));
+        let (warm, cached) = timed(Some(&cache));
+        assert_eq!(plain, filled);
+        assert_eq!(plain, warm);
+        println!("side scan: {uncached:?} without the cache, {filling:?} filling it, {cached:?} with it");
+        let _ = fs::remove_file(&cache);
     }
 }

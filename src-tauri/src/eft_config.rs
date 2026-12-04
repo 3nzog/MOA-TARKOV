@@ -36,24 +36,23 @@ fn save(app: &AppHandle, cfg: &EftConfig) -> std::io::Result<()> {
         fs::create_dir_all(parent)?;
     }
     let json = serde_json::to_string_pretty(cfg)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+        .map_err(std::io::Error::other)?;
     fs::write(&p, json)
 }
 
+/// Whether `dir` or one of its session folders holds a log the watcher reads.
+/// The entry types come with the listing (no extra open per entry).
 fn has_any_application_log(dir: &Path) -> bool {
+    let is_log = |e: &fs::DirEntry| log_watcher::is_application_log(&e.path()) && log_watcher::entry_is_file(e);
     let Ok(entries) = fs::read_dir(dir) else { return false; };
     for entry in entries.flatten() {
-        let p = entry.path();
-        if p.is_file() && log_watcher::is_application_log(&p) {
+        if is_log(&entry) {
             return true;
         }
-        if p.is_dir() {
-            if let Ok(subentries) = fs::read_dir(&p) {
-                for sub in subentries.flatten() {
-                    let sp = sub.path();
-                    if sp.is_file() && log_watcher::is_application_log(&sp) {
-                        return true;
-                    }
+        if log_watcher::entry_is_dir(&entry) {
+            if let Ok(subentries) = fs::read_dir(entry.path()) {
+                if subentries.flatten().any(|sub| is_log(&sub)) {
+                    return true;
                 }
             }
         }
@@ -123,4 +122,27 @@ pub fn set_eft_install_root(
     crate::log_watcher::restart(app.clone(), logs_dir.clone());
 
     Ok(logs_dir.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_a_log_in_the_logs_folder_or_one_session_down() {
+        let root = std::env::temp_dir().join(format!("moa-eft-config-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let session = root.join("log_2026.11.19_14-15-40_1.3.0.2.48779");
+        fs::create_dir_all(&session).unwrap();
+        fs::write(session.join("2026.11.19_14-15-40_1.3.0.2.48779 errors_000.log"), "x").unwrap();
+        // A folder named like a log is not one.
+        fs::create_dir_all(root.join("old application_000.log")).unwrap();
+        assert!(!has_any_application_log(&root));
+        fs::write(session.join("2026.11.19_14-15-40_1.3.0.2.48779 application_000.log"), "x").unwrap();
+        assert!(has_any_application_log(&root));
+        fs::remove_dir_all(&session).unwrap();
+        fs::write(root.join("loose push-notifications_000.log"), "x").unwrap();
+        assert!(has_any_application_log(&root));
+        let _ = fs::remove_dir_all(&root);
+    }
 }

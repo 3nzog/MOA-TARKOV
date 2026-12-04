@@ -1,15 +1,16 @@
 // Loads the progression + economy snapshot (scripts/fetch-progression.mjs).
 //
-// Two sources, best first:
+// Two sources, best first, and only one of them is ever parsed:
 //   1. the repo's committed snapshot over GitHub's CDN — refreshed by CI, so
 //      prices are at most about a day old;
 //   2. the copy compiled into the binary — always there, but as old as the build.
 //
 // Deliberately NOT cached in localStorage: the bundled tier is always present,
 // so a cache would only add quota pressure next to the task and POI caches. The
-// remote tier is a nice-to-have; until the files exist upstream it 404s and the
-// bundled copy is used without a fuss.
+// remote tier is a nice-to-have: offline, or when the repo cannot be reached,
+// the bundled copy is used without a fuss.
 import { appFetch } from './http';
+import { SNAPSHOT_URL } from './snapshot';
 import type { ApiLang } from './tarkov-dev';
 import type {
   Craft,
@@ -23,7 +24,6 @@ import type {
   TaskMeta,
 } from '../progression/types';
 
-const BASE_URL = 'https://raw.githubusercontent.com/mopocop/Tarkov-moa/main/data/snapshot';
 const FETCH_TIMEOUT_MS = 8000;
 
 // ---- raw shapes (as written by scripts/fetch-progression.mjs) ---------------
@@ -258,9 +258,9 @@ async function fetchJson<T>(url: string): Promise<T | null> {
 
 async function remoteProgression(lang: ApiLang): Promise<ProgressionData | null> {
   const [prog, prices, locale] = await Promise.all([
-    fetchJson<RawProgression>(`${BASE_URL}/progression.json`),
-    fetchJson<RawPrices>(`${BASE_URL}/prices.json`),
-    fetchJson<RawProgressionLocale>(`${BASE_URL}/progression-${lang}.json`),
+    fetchJson<RawProgression>(`${SNAPSHOT_URL}/progression.json`),
+    fetchJson<RawPrices>(`${SNAPSHOT_URL}/prices.json`),
+    fetchJson<RawProgressionLocale>(`${SNAPSHOT_URL}/progression-${lang}.json`),
   ]);
   // Names are required for a usable planner; without them every item is an id.
   if (!locale) return null;
@@ -295,12 +295,13 @@ async function bundledProgression(lang: ApiLang): Promise<ProgressionData | null
 }
 
 /**
- * Best available progression data for `lang`. The remote copy wins only when it
- * is at least as new as the bundled one, so a stale CDN edge can never roll the
- * app back behind what it shipped with.
+ * Best available progression data for `lang`: the repo's copy when it answers,
+ * else the one inside the app. The bundled copy is no longer loaded just to
+ * compare dates with the remote one: that parsed and adapted both on every
+ * load (~1.8 MB of JSON each) to throw one away. The remote copy cannot set
+ * the app back either: the app is built from that same branch, which GitHub
+ * serves with a five-minute cache.
  */
 export async function loadProgression(lang: ApiLang): Promise<ProgressionData | null> {
-  const [remote, bundled] = await Promise.all([remoteProgression(lang), bundledProgression(lang)]);
-  if (remote && (!bundled || (remote.generatedAt ?? 0) >= (bundled.generatedAt ?? 0))) return remote;
-  return bundled ?? remote;
+  return (await remoteProgression(lang)) ?? bundledProgression(lang);
 }

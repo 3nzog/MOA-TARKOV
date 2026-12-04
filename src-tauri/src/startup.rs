@@ -2,25 +2,30 @@
 // starts.
 //
 // - "Start with Windows": a value in the user's own Run key (HKCU, no admin),
-//   written and removed with Windows' reg.exe. It starts this .exe with
-//   `--bandeja`: no window, only the tray icon.
+//   read, written and removed with the registry API (microseconds, no reg.exe
+//   process). It starts this .exe with `--bandeja`: no window, only the tray
+//   icon.
 // - The tray icon brings the window back (click, or "Abrir"); "Sair" closes
 //   the app.
 // - The game started: the log reader sees a new session folder appear in the
 //   game's logs (EFT makes one each time it starts) and says "game-launched".
 //   That event also goes to a linked second PC (link.rs), so both screens open
 //   together. Nothing here looks at the game's process or memory.
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::process::Command;
+use std::sync::Mutex;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
+use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE};
+use winreg::RegKey;
 
 /// The argument the Run key starts the app with.
 pub const TRAY_ARG: &str = "--bandeja";
-const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+/// Under HKEY_CURRENT_USER.
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "Tarkov MoA";
 /// The event the log reader sends when the game starts.
 pub const GAME_LAUNCHED: &str = "game-launched";
@@ -86,75 +91,59 @@ pub fn started_in_tray() -> bool {
     std::env::args().any(|a| a == TRAY_ARG)
 }
 
-fn reg() -> Command {
-    let mut c = Command::new("reg");
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        c.creation_flags(CREATE_NO_WINDOW);
-    }
-    c
-}
-
 /// What the Run value holds for this .exe.
 pub fn run_command(exe: &Path) -> String {
     format!("\"{}\" {TRAY_ARG}", exe.display())
 }
 
-/// The value in `key`, or None.
+/// The value in `key` (under HKEY_CURRENT_USER), or None.
 fn read_value(key: &str, value: &str) -> Option<String> {
-    let out = reg().args(["query", key, "/v", value]).output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&out.stdout);
-    text.lines().find_map(|l| {
-        let l = l.trim();
-        let rest = l.strip_prefix(value)?.trim_start();
-        let rest = rest.strip_prefix("REG_SZ")?;
-        Some(rest.trim().to_string())
-    })
+    let k = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(key, KEY_READ).ok()?;
+    let data: String = k.get_value(value).ok()?;
+    Some(data.trim().to_string())
 }
 
 fn write_value(key: &str, value: &str, data: &str) -> Result<(), String> {
-    let out = reg().args(["add", key, "/v", value, "/t", "REG_SZ", "/d", data, "/f"]).output().map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-    }
+    let (k, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(key).map_err(|e| e.to_string())?;
+    k.set_value(value, &data).map_err(|e| e.to_string())
 }
 
+/// Removes the value; one that is not there is already off.
 fn delete_value(key: &str, value: &str) -> Result<(), String> {
-    if read_value(key, value).is_none() {
-        return Ok(());
-    }
-    let out = reg().args(["delete", key, "/v", value, "/f"]).output().map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    let k = match RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(key, KEY_SET_VALUE) {
+        Ok(k) => k,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.to_string()),
+    };
+    match k.delete_value(value) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
     }
 }
 
 /// Starts with Windows: the Run value points at THIS .exe (a stale one, from a
 /// moved folder, counts as off, and turning it on again fixes it).
-#[tauri::command]
-pub fn startup_get() -> bool {
+fn starts_with_windows() -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     read_value(RUN_KEY, RUN_VALUE).is_some_and(|v| v.eq_ignore_ascii_case(&run_command(&exe)))
 }
 
+// Async: a command without it runs on the window's own thread. The registry
+// answers in microseconds, so no blocking pool either.
 #[tauri::command]
-pub fn startup_set(on: bool) -> Result<bool, String> {
+pub async fn startup_get() -> bool {
+    starts_with_windows()
+}
+
+#[tauri::command]
+pub async fn startup_set(on: bool) -> Result<bool, String> {
     if on {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         write_value(RUN_KEY, RUN_VALUE, &run_command(&exe))?;
     } else {
         delete_value(RUN_KEY, RUN_VALUE)?;
     }
-    Ok(startup_get())
+    Ok(starts_with_windows())
 }
 
 /// Brings the main window to the front (from the tray, or when the game starts).
@@ -164,6 +153,54 @@ pub fn show_main(app: &AppHandle) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+    }
+}
+
+/// The app once its main window exists, and whether a later copy asked for
+/// the window before that: those are answered from the start of `main`,
+/// while GitHub may still be being asked for a newer version.
+struct ShowLater<T> {
+    state: Mutex<(Option<T>, bool)>,
+}
+
+impl<T: Clone> ShowLater<T> {
+    const fn new() -> Self {
+        Self { state: Mutex::new((None, false)) }
+    }
+
+    /// Asked for the window: the app to show it with now, or None (it shows
+    /// once it exists).
+    fn ask(&self) -> Option<T> {
+        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if s.0.is_none() {
+            s.1 = true;
+        }
+        s.0.clone()
+    }
+
+    /// The window exists: true when it was asked for before.
+    fn ready(&self, app: T) -> bool {
+        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        s.0 = Some(app);
+        std::mem::take(&mut s.1)
+    }
+}
+
+static MAIN_WINDOW: ShowLater<AppHandle> = ShowLater::new();
+
+/// A later copy was opened (instance.rs): the window comes up now, or as soon
+/// as it exists.
+pub fn show_main_asked() {
+    if let Some(app) = MAIN_WINDOW.ask() {
+        show_main(&app);
+    }
+}
+
+/// The window exists (setup, after it was shown or left in the tray): a copy
+/// opened in the meantime gets it shown now.
+pub fn main_ready(app: &AppHandle) {
+    if MAIN_WINDOW.ready(app.clone()) {
+        show_main(app);
     }
 }
 
@@ -266,12 +303,25 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_value_goes_in_and_out_of_the_registry() {
-        let key = r"HKCU\Software\TarkovMoA-test";
+        let key = format!(r"Software\TarkovMoA-test-{}", std::process::id());
         let data = run_command(Path::new(r"C:\Pasta com espaço\tarkov-companion.exe"));
-        write_value(key, "teste", &data).unwrap();
-        assert_eq!(read_value(key, "teste").as_deref(), Some(data.as_str()));
-        delete_value(key, "teste").unwrap();
-        assert_eq!(read_value(key, "teste"), None);
-        let _ = reg().args(["delete", key, "/f"]).output();
+        write_value(&key, "teste", &data).unwrap();
+        assert_eq!(read_value(&key, "teste").as_deref(), Some(data.as_str()));
+        delete_value(&key, "teste").unwrap();
+        assert_eq!(read_value(&key, "teste"), None);
+        delete_value(&key, "teste").expect("a value that is not there is already off");
+        let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(&key);
+        delete_value(&key, "teste").expect("nor is one whose key is gone");
+    }
+
+    #[test]
+    fn a_copy_opened_before_the_window_exists_gets_it_once_ready() {
+        let w = ShowLater::<u32>::new();
+        assert_eq!(w.ask(), None, "no window yet: kept for later");
+        assert!(w.ready(7), "shown as soon as it exists");
+        assert_eq!(w.ask(), Some(7), "later copies show it at once");
+        assert!(!w.ready(7), "asked once, shown once");
+        let nobody = ShowLater::<u32>::new();
+        assert!(!nobody.ready(1), "a start in the tray stays in the tray");
     }
 }

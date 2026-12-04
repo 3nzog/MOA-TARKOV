@@ -110,11 +110,21 @@ export function extractKey(s: string): string {
     .trim();
 }
 
-/** The wiki row for an exit, by any of its names (English first): exact, then contained, then most words in common. */
-export function findWikiExtract(rows: WikiExtract[], names: string[]): WikiExtract | null {
+/** A table's rows with their match keys (and the keys' words), worked out once. */
+export type WikiExtractIndex = readonly { r: WikiExtract; k: string; words: ReadonlySet<string> }[];
+
+/** Keys a table for findInWikiIndex: extractKey is the costly part of a lookup, and the rows stay the same. */
+export function indexWikiExtracts(rows: WikiExtract[]): WikiExtractIndex {
+  return rows.map((r) => {
+    const k = extractKey(r.name);
+    return { r, k, words: new Set(k.split(' ')) };
+  });
+}
+
+/** findWikiExtract on a table keyed once by indexWikiExtracts (the map asks for every exit on each render). */
+export function findInWikiIndex(rowKeys: WikiExtractIndex, names: string[]): WikiExtract | null {
   const keys = names.map(extractKey).filter(Boolean);
   if (keys.length === 0) return null;
-  const rowKeys = rows.map((r) => ({ r, k: extractKey(r.name) }));
   for (const k of keys) {
     const hit = rowKeys.find((x) => x.k === k);
     if (hit) return hit.r;
@@ -127,13 +137,17 @@ export function findWikiExtract(rows: WikiExtract[], names: string[]): WikiExtra
   for (const k of keys) {
     const a = new Set(k.split(' '));
     for (const x of rowKeys) {
-      const b = new Set(x.k.split(' '));
-      const common = [...a].filter((w) => b.has(w)).length;
-      const score = common / Math.max(a.size, b.size);
+      const common = [...a].filter((w) => x.words.has(w)).length;
+      const score = common / Math.max(a.size, x.words.size);
       if (score >= 0.6 && (!best || score > best.score)) best = { r: x.r, score };
     }
   }
   return best?.r ?? null;
+}
+
+/** The wiki row for an exit, by any of its names (English first): exact, then contained, then most words in common. */
+export function findWikiExtract(rows: WikiExtract[], names: string[]): WikiExtract | null {
+  return findInWikiIndex(indexWikiExtracts(rows), names);
 }
 
 type Cache = Record<string, { at: number; rows: WikiExtract[] }>;

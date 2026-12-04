@@ -26,12 +26,21 @@ installExternalLinks()
 // A phone on the home Wi-Fi (QR code, ?view=phone) gets the map only, fed by the PC over a socket.
 const view = new URLSearchParams(window.location.search).get('view')
 
-// Resolve the language (user choice → EFT game language → system → English)
-// and init i18next before first render so the UI never flashes the wrong locale.
-void setupI18n().finally(() => {
+const mount = () => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <Root view={view} />
     </StrictMode>,
   )
-})
+}
+
+if (view === 'minimap') {
+  // The minimap overlay gets its few texts already translated from the main
+  // window (minimap/protocol.ts) and nothing in it uses i18next: it mounts at
+  // once, with no language to look up, load and init every time it opens.
+  mount()
+} else {
+  // Resolve the language (user choice → EFT game language → system → English)
+  // and init i18next before first render so the UI never flashes the wrong locale.
+  void setupI18n().finally(mount)
+}

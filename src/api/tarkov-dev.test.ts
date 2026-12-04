@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { TarkovDevClient } from './tarkov-dev';
+import { TarkovDevClient, pruneLanguageCaches } from './tarkov-dev';
 import { bundledSnapshot } from './snapshot';
 import type { TarkovTask } from './types';
+import { safeSet } from '../util/safeStorage';
 
 const TASKS_KEY = 'td_tasks_cache_v6_en';
 const POIS_KEY = 'td_map_pois_cache_v3_en';
@@ -88,8 +89,9 @@ function setup(): void {
   resetModuleState();
   localStorage.clear();
   // A vi.mock factory's fn is module-scoped, so restoreAllMocks does not reset
-  // it between tests. Without this, call counts leak across cases.
-  vi.mocked(bundledSnapshot).mockClear();
+  // it between tests. Without this, call counts leak across cases, and so does
+  // a mockResolvedValueOnce a case set up but never reached.
+  vi.mocked(bundledSnapshot).mockReset();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 }
 
@@ -287,9 +289,21 @@ describe('TarkovDevClient POI source', () => {
     expect(vi.mocked(bundledSnapshot)).not.toHaveBeenCalled();
   });
 
-  // The maps document is the big one. Downloading it twice per session would be
-  // ~19 MB for 9.5 MB of data.
-  it('downloads the maps document once and shares it across clients', async () => {
+  // The maps document is the big one. The POI load and the exit names both
+  // need it at boot, each from its own client: one download must serve both.
+  it('shares one maps download between clients asking at the same time', async () => {
+    const fetchMock = okFetch(['x']);
+    vi.stubGlobal('fetch', fetchMock);
+
+    await Promise.all([new TarkovDevClient('en').getMapPois(), new TarkovDevClient('en').getMapPois()]);
+
+    const mapsCalls = fetchMock.mock.calls.filter((c) => String(c[0]).endsWith('/regular/maps'));
+    expect(mapsCalls).toHaveLength(1);
+  });
+
+  // ...but it is not held once it has arrived: kept for the session it pinned
+  // ~9 MB of heap on every day the POI cache was refreshed.
+  it('lets the maps document go once it has arrived', async () => {
     const fetchMock = okFetch(['x']);
     vi.stubGlobal('fetch', fetchMock);
 
@@ -298,7 +312,7 @@ describe('TarkovDevClient POI source', () => {
     await new TarkovDevClient('en').getMapPois();
 
     const mapsCalls = fetchMock.mock.calls.filter((c) => String(c[0]).endsWith('/regular/maps'));
-    expect(mapsCalls).toHaveLength(1);
+    expect(mapsCalls).toHaveLength(2);
   });
 
   it('does not memoise a failed maps fetch — the next attempt retries the network', async () => {
@@ -309,5 +323,126 @@ describe('TarkovDevClient POI source', () => {
     vi.stubGlobal('fetch', fetchMock);
     await expect(new TarkovDevClient('en').getMapPois()).resolves.toBeDefined();
     expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith('/regular/maps'))).toBe(true);
+  });
+
+  // Both run at boot. The exit names ask for every locale, the POI load for the
+  // one on screen: asked together, neither document is downloaded twice.
+  it('the exit names share the boot downloads of the POI load', async () => {
+    const fetchMock = okFetch(['x']);
+    vi.stubGlobal('fetch', fetchMock);
+    // getExitAliases keeps its result for the session: a fresh module for this case.
+    vi.resetModules();
+    const fresh = await import('./tarkov-dev');
+
+    await Promise.all([new fresh.TarkovDevClient('en').getMapPois(), fresh.getExitAliases()]);
+
+    const calls = (suffix: string) => fetchMock.mock.calls.filter((c) => String(c[0]).endsWith(suffix)).length;
+    expect(calls('/regular/maps')).toBe(1);
+    expect(calls('/regular/maps_en')).toBe(1);
+    expect(calls('/regular/maps_pt')).toBe(1);
+  });
+});
+
+describe('TarkovDevClient caches and the storage quota', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const PT_TASKS = 'td_tasks_cache_v6_pt';
+  const PT_POIS = 'td_map_pois_cache_v3_pt';
+  const blob = (data: unknown) => JSON.stringify({ data, timestamp: Date.now() });
+
+  /** localStorage that is full while any of `hogs` is stored. */
+  function fullWhile(...hogs: string[]): void {
+    const realSet = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (hogs.some((k) => this.getItem(k) !== null)) throw new DOMException('full', 'QuotaExceededError');
+      realSet.call(this, key, value);
+    });
+  }
+
+  it('keeps one language: drops the other languages and the pre-migration keys, nothing else', () => {
+    localStorage.setItem('td_tasks_cache_v6_en', 'a');
+    localStorage.setItem(PT_TASKS, 'b');
+    localStorage.setItem('td_map_pois_cache_v3_ru', 'c');
+    localStorage.setItem('td_tasks_cache_v5_en', 'old');
+    localStorage.setItem('td_exit_aliases_v1', 'aliases');
+    localStorage.setItem('tc_local_progress_v1', 'mine');
+
+    expect(pruneLanguageCaches('en')).toBe(3);
+    expect(localStorage.getItem('td_tasks_cache_v6_en')).toBe('a');
+    expect(localStorage.getItem(PT_TASKS)).toBeNull();
+    expect(localStorage.getItem('td_map_pois_cache_v3_ru')).toBeNull();
+    expect(localStorage.getItem('td_tasks_cache_v5_en')).toBeNull();
+    expect(localStorage.getItem('td_exit_aliases_v1')).toBe('aliases');
+    expect(localStorage.getItem('tc_local_progress_v1')).toBe('mine');
+
+    // With no language on screen yet, only the dead keys go.
+    localStorage.setItem('td_map_pois_cache_v2_pt', 'old');
+    expect(pruneLanguageCaches(null)).toBe(1);
+    expect(localStorage.getItem('td_tasks_cache_v6_en')).toBe('a');
+  });
+
+  it('a new copy for the language on screen drops the other languages\' copies of that dataset', async () => {
+    localStorage.setItem(PT_TASKS, blob([task('pt')]));
+    localStorage.setItem(PT_POIS, blob([]));
+    vi.stubGlobal('fetch', okFetch(['fetched']));
+
+    await new TarkovDevClient('en').getTasks();
+
+    expect(JSON.parse(localStorage.getItem(TASKS_KEY)!).data).toEqual([task('fetched')]);
+    expect(localStorage.getItem(PT_TASKS)).toBeNull();
+    // The POIs wait for their own replacement.
+    expect(localStorage.getItem(PT_POIS)).not.toBeNull();
+  });
+
+  it('keeps the other language\'s copy when the switch could not fetch a replacement', async () => {
+    localStorage.setItem(PT_TASKS, blob([task('pt')]));
+    vi.stubGlobal('fetch', outageFetch());
+
+    await new TarkovDevClient('en').getTasks().catch(() => undefined);
+    expect(localStorage.getItem(TASKS_KEY)).toBeNull();
+    expect(localStorage.getItem(PT_TASKS)).not.toBeNull();
+  });
+
+  it('a load that lands after the language changed leaves the new language\'s copy alone', async () => {
+    seed(['en'], 3 * DAY);
+    const docs = snapshotDocs(['pt-task']);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const body = String(url).endsWith('/base.json') ? docs['/base.json'] : docs['/locale-en.json'];
+      return { ok: true, status: 200, text: async () => JSON.stringify(body), json: async () => body };
+    }));
+
+    const loading = new TarkovDevClient('pt').getTasks();
+    new TarkovDevClient('en'); // the player switched to English meanwhile
+    await loading;
+
+    expect(localStorage.getItem(PT_TASKS)).not.toBeNull();
+    expect(localStorage.getItem(TASKS_KEY)).not.toBeNull();
+  });
+
+  it('a full quota gives up the other languages\' copies, then saves', async () => {
+    localStorage.setItem(PT_TASKS, blob([task('pt')]));
+    localStorage.setItem(PT_POIS, blob([]));
+    fullWhile(PT_TASKS, PT_POIS);
+    vi.stubGlobal('fetch', okFetch(['fetched']));
+
+    await expect(new TarkovDevClient('en').getTasks()).resolves.toEqual([task('fetched')]);
+    expect(JSON.parse(localStorage.getItem(TASKS_KEY)!).data).toEqual([task('fetched')]);
+    expect(localStorage.getItem(PT_TASKS)).toBeNull();
+    expect(localStorage.getItem(PT_POIS)).toBeNull();
+  });
+
+  // The quest progress, the settings: any write the quota refuses gets the
+  // same room made, and never throws.
+  it('makes room for any other write the quota refuses', () => {
+    new TarkovDevClient('en'); // English on screen
+    seed(['en'], 1000);
+    localStorage.setItem(PT_POIS, blob([]));
+    fullWhile(PT_POIS);
+
+    expect(safeSet('tc_local_progress_v1', '{}')).toBe(true);
+    expect(localStorage.getItem('tc_local_progress_v1')).toBe('{}');
+    expect(localStorage.getItem(PT_POIS)).toBeNull();
+    expect(localStorage.getItem(TASKS_KEY)).not.toBeNull();
   });
 });

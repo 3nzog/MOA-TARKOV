@@ -22,7 +22,7 @@ use futures_util::{Sink, SinkExt, StreamExt};
 use serde::Serialize;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -77,11 +77,37 @@ pub struct Handle {
     pos: watch::Sender<Arc<String>>,
     layers: watch::Sender<Arc<String>>,
     clients: Arc<AtomicUsize>,
+    /// Number of the newest frame the app sent on each feed (see `publish_numbered`).
+    newest: [Mutex<u64>; 2],
     #[cfg_attr(not(test), allow(dead_code))]
     pub port: u16,
 }
 
+/// The feeds the app's window publishes to (phone_publish, phone_publish_layers).
+#[derive(Clone, Copy, Debug)]
+enum Feed {
+    State = 0,
+    Layers = 1,
+}
+
 impl Handle {
+    /// A frame from the app's window, numbered as it came in (`ticket`). The
+    /// window's frames are checked on blocking threads, two at once at times,
+    /// so a newer one can finish first: an older one that comes out after it
+    /// is dropped instead of replacing it. False when it was dropped.
+    fn publish_numbered(&self, feed: Feed, ticket: u64, json: String) -> bool {
+        let mut newest = self.newest[feed as usize].lock().unwrap();
+        if ticket < *newest {
+            return false;
+        }
+        *newest = ticket;
+        match feed {
+            Feed::State => self.publish(json),
+            Feed::Layers => self.publish_layers(json),
+        }
+        true
+    }
+
     pub fn stop(&self) {
         let _ = self.stop.send(true);
     }
@@ -182,7 +208,11 @@ async fn start_with(bind: Ipv4Addr, port: u16, key: String, assets: AssetsFn, al
                 r = listener.accept() => {
                     let Ok((stream, peer)) = r else { continue };
                     net::no_inherit(&stream);
-                    if !allow(&peer.ip()) {
+                    // Asking this PC's networks can start a PowerShell (the
+                    // first time): on a blocking thread, not one of the two
+                    // async ones. One at a time, like the connections.
+                    let (allow, ip) = (allow.clone(), peer.ip());
+                    if !tauri::async_runtime::spawn_blocking(move || allow(&ip)).await.unwrap_or(false) {
                         continue;
                     }
                     let feeds = Feeds { state: state_rx.clone(), pos: pos_rx.clone(), layers: layers_rx.clone(), stop: stop_rx.clone() };
@@ -191,7 +221,7 @@ async fn start_with(bind: Ipv4Addr, port: u16, key: String, assets: AssetsFn, al
             }
         }
     });
-    Ok(Handle { stop, state, pos, layers, clients, port })
+    Ok(Handle { stop, state, pos, layers, clients, newest: Default::default(), port })
 }
 
 /// What a phone's link listens to: map states, positions, the map's layers, and the stop.
@@ -479,22 +509,26 @@ fn current_key() -> &'static Mutex<String> {
     K.get_or_init(|| Mutex::new(String::new()))
 }
 
-async fn status_now(firewall: bool) -> PhoneStatus {
+/// The running server's status (off: the default). Networks and firewall
+/// answers are kept (net.rs, party.rs), but a first answer is a PowerShell,
+/// so all of it runs on one blocking thread.
+async fn status_now() -> PhoneStatus {
     let running = cell().lock().unwrap().as_ref().map(|h| (h.clients(), h.port));
     let Some((clients, port)) = running else { return PhoneStatus::default() };
-    let nets = tauri::async_runtime::spawn_blocking(net::local_nets).await.unwrap_or_default();
     let key = current_key().lock().unwrap().clone();
-    let router = tauri::async_runtime::spawn_blocking(net::internet_ip).await.ok().flatten();
-    let urls = phone_urls(&nets, port, &key, router);
+    tauri::async_runtime::spawn_blocking(move || status_of(clients, port, &key))
+        .await
+        .unwrap_or_else(|_| PhoneStatus { running: true, clients, ..Default::default() })
+}
+
+fn status_of(clients: usize, port: u16, key: &str) -> PhoneStatus {
+    let firewall = crate::party::firewall_ok();
+    let urls = phone_urls(&net::local_nets(), port, key, net::internet_ip());
     let qr = urls.first().and_then(|u| qr_of(u));
     let tailscale = net::tailscale_ip();
     let remote_url = tailscale.map(|ip| format!("http://{ip}:{port}/?view=phone&k={key}"));
     let remote_qr = remote_url.as_deref().and_then(qr_of);
-    let remote_firewall = if tailscale.is_some() {
-        tauri::async_runtime::spawn_blocking(crate::party::phone_remote_rule_present).await.unwrap_or(false)
-    } else {
-        false
-    };
+    let remote_firewall = tailscale.is_some() && crate::party::phone_remote_ok();
     PhoneStatus { running: true, urls, qr, clients, firewall, remote_url, remote_qr, remote_firewall }
 }
 
@@ -520,6 +554,7 @@ async fn start_for(app: tauri::AppHandle, fresh_key: bool) -> Result<PhoneStatus
         let assets: AssetsFn = Arc::new(move |path: &str| {
             a2.asset_resolver().get(path.to_string()).map(|a| (a.bytes, a.mime_type))
         });
+        // Called on a blocking thread (see start_with): it may read the networks.
         let allow: AllowFn = Arc::new(|peer: &IpAddr| phone_peer(peer, &net::local_nets(), net::tailscale_ip()));
         let h = start_any(Ipv4Addr::UNSPECIFIED, PHONE_PORTS, key, assets, allow).await?;
         net::log(if h.port == PHONE_PORT {
@@ -529,8 +564,14 @@ async fn start_for(app: tauri::AppHandle, fresh_key: bool) -> Result<PhoneStatus
         });
         *cell().lock().unwrap() = Some(h);
     }
-    let firewall = tauri::async_runtime::spawn_blocking(crate::party::firewall_rules_present).await.unwrap_or(false);
-    Ok(status_now(firewall).await)
+    // Often right as the app opens: an earlier session's note answers then
+    // (party.rs), and the status below gets the same answer.
+    let config = {
+        use tauri::Manager;
+        app.path().app_config_dir().ok()
+    };
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::party::firewall_ok_at_start(config)).await;
+    Ok(status_now().await)
 }
 
 #[tauri::command]
@@ -552,29 +593,45 @@ pub fn phone_stop() {
     }
 }
 
+/// Polled every 3 s while the phone window is open: the firewall answers are
+/// the kept ones (a PowerShell each time ran 3–4 at once, ~1.6 cores).
 #[tauri::command]
 pub async fn phone_status() -> PhoneStatus {
-    let firewall = if cell().lock().unwrap().is_some() {
-        tauri::async_runtime::spawn_blocking(crate::party::firewall_rules_present).await.unwrap_or(false)
-    } else {
-        false
-    };
-    status_now(firewall).await
+    status_now().await
+}
+
+/// Numbers the window's frames as they come in (see `Handle::publish_numbered`).
+static FRAMES_IN: AtomicU64 = AtomicU64::new(0);
+
+/// Hands a frame from the app's window to the phones: false at once when the
+/// server is off (before any work), too big or not JSON. The JSON check (up
+/// to ~15 ms for 4 MB of layers) runs on a blocking thread, not the window's.
+async fn publish_from_app(feed: Feed, json: String, max: usize) -> bool {
+    if cell().lock().unwrap().is_none() || json.len() > max {
+        return false;
+    }
+    let ticket = FRAMES_IN.fetch_add(1, Ordering::Relaxed) + 1;
+    tauri::async_runtime::spawn_blocking(move || {
+        if serde_json::from_str::<serde::de::IgnoredAny>(&json).is_err() {
+            return false;
+        }
+        match cell().lock().unwrap().as_ref() {
+            Some(h) => {
+                // True even when dropped for a newer frame: not refused.
+                h.publish_numbered(feed, ticket, json);
+                true
+            }
+            None => false,
+        }
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// The map state for the phones (JSON from the app). False when off or refused.
 #[tauri::command]
-pub fn phone_publish(state: String) -> bool {
-    if state.len() > STATE_MAX || serde_json::from_str::<serde::de::IgnoredAny>(&state).is_err() {
-        return false;
-    }
-    match cell().lock().unwrap().as_ref() {
-        Some(h) => {
-            h.publish(state);
-            true
-        }
-        None => false,
-    }
+pub async fn phone_publish(state: String) -> bool {
+    publish_from_app(Feed::State, state, STATE_MAX).await
 }
 
 /// Lets Tailscale reach the map (Windows asks for admin rights). True when it is allowed.
@@ -587,17 +644,8 @@ pub async fn phone_remote_firewall() -> bool {
 
 /// Everything the map draws, for the phones (JSON from the app). False when off or refused.
 #[tauri::command]
-pub fn phone_publish_layers(layers: String) -> bool {
-    if layers.len() > LAYERS_MAX || serde_json::from_str::<serde::de::IgnoredAny>(&layers).is_err() {
-        return false;
-    }
-    match cell().lock().unwrap().as_ref() {
-        Some(h) => {
-            h.publish_layers(layers);
-            true
-        }
-        None => false,
-    }
+pub async fn phone_publish_layers(layers: String) -> bool {
+    publish_from_app(Feed::Layers, layers, LAYERS_MAX).await
 }
 
 #[cfg(test)]
@@ -750,6 +798,44 @@ mod tests {
             h.publish_layers(r#"{"layers":{"mapId":"b"}}"#.into());
             assert_eq!(next_state(&mut ws).await, r#"{"layers":{"mapId":"b"}}"#);
             h.stop();
+        });
+    }
+
+    /// Two frames from the app checked at once: the older one, finishing last,
+    /// does not replace the newer one.
+    #[test]
+    fn an_older_frame_never_replaces_a_newer_one() {
+        tauri::async_runtime::block_on(async {
+            let h = start(Ipv4Addr::LOCALHOST, 0, "abcdef0123456789".into(), assets(), Arc::new(|_: &IpAddr| true)).await.unwrap();
+            assert!(h.publish_numbered(Feed::State, 2, r#"{"points":[2]}"#.into()));
+            assert!(!h.publish_numbered(Feed::State, 1, r#"{"points":[1]}"#.into()), "older: dropped");
+            assert!(h.publish_numbered(Feed::Layers, 1, r#"{"layers":{"mapId":"a"}}"#.into()), "each feed on its own");
+            let mut ws = ws(h.port, "/ws?k=abcdef0123456789").await.unwrap();
+            assert_eq!(next_state(&mut ws).await, r#"{"points":[2]}"#);
+            assert_eq!(next_state(&mut ws).await, r#"{"layers":{"mapId":"a"}}"#);
+            h.stop();
+        });
+    }
+
+    /// The app's commands: off → false at once; on → checked off the window's
+    /// thread and sent; not JSON or too big → refused.
+    #[test]
+    fn the_app_publishes_through_the_commands() {
+        tauri::async_runtime::block_on(async {
+            assert!(!phone_publish(r#"{"points":[]}"#.into()).await, "off");
+            assert!(!phone_publish_layers(r#"{"layers":{}}"#.into()).await, "off");
+            let h = start(Ipv4Addr::LOCALHOST, 0, "abcdef0123456789".into(), assets(), Arc::new(|_: &IpAddr| true)).await.unwrap();
+            let port = h.port;
+            *cell().lock().unwrap() = Some(h);
+            assert!(phone_publish(r#"{"points":[3]}"#.into()).await);
+            assert!(!phone_publish("not json".into()).await);
+            assert!(!phone_publish(format!(r#"{{"pad":"{}"}}"#, "x".repeat(STATE_MAX))).await, "too big");
+            assert!(phone_publish_layers(r#"{"layers":{"mapId":"c"}}"#.into()).await);
+            let mut ws = ws(port, "/ws?k=abcdef0123456789").await.unwrap();
+            assert_eq!(next_state(&mut ws).await, r#"{"points":[3]}"#);
+            assert_eq!(next_state(&mut ws).await, r#"{"layers":{"mapId":"c"}}"#);
+            phone_stop();
+            assert!(!phone_publish(r#"{"points":[]}"#.into()).await, "off again");
         });
     }
 

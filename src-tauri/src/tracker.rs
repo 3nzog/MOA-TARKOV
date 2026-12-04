@@ -207,14 +207,25 @@ pub async fn tracker_set_key(key: String) -> Result<TokenInfo, TrackerError> {
     Ok(info)
 }
 
+/// Credential Manager and starting a process, off the window's own thread (a
+/// command without `async` runs on it).
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, TrackerError> + Send + 'static,
+) -> Result<T, TrackerError> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| TrackerError::new("unexpected", e.to_string()))?
+}
+
 /// Is a key stored? Does not call the network.
 #[tauri::command]
-pub fn tracker_has_key() -> Result<bool, TrackerError> {
-    match load_token() {
+pub async fn tracker_has_key() -> Result<bool, TrackerError> {
+    blocking(|| match load_token() {
         Ok(_) => Ok(true),
         Err(e) if e.code == "not_configured" => Ok(false),
         Err(e) => Err(e),
-    }
+    })
+    .await
 }
 
 #[tauri::command]
@@ -279,18 +290,23 @@ pub async fn tracker_update_objective(id: String, state: String) -> Result<(), T
 
 /// Deletes the stored key from Credential Manager.
 #[tauri::command]
-pub fn tracker_remove_key() -> Result<(), TrackerError> {
-    match entry()?.delete_credential() {
+pub async fn tracker_remove_key() -> Result<(), TrackerError> {
+    blocking(|| match entry()?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(e) => Err(TrackerError::new("storage", e.to_string())),
-    }
+    })
+    .await
 }
 
 /// Opens the key-entry console (or, with `remove`, the removal one). The script
 /// is compiled into the app and written to the temp folder, so this also works
 /// in an installed build.
 #[tauri::command]
-pub fn tracker_open_key_window(remove: bool) -> Result<(), TrackerError> {
+pub async fn tracker_open_key_window(remove: bool) -> Result<(), TrackerError> {
+    blocking(move || open_key_window(remove)).await
+}
+
+fn open_key_window(remove: bool) -> Result<(), TrackerError> {
     let path = std::env::temp_dir().join("tarkov-moa-tarkovtracker-key.ps1");
     // UTF-8 with BOM so Windows PowerShell 5.1 reads it as UTF-8.
     let mut bytes = vec![0xEF, 0xBB, 0xBF];
@@ -358,6 +374,40 @@ mod tests {
         assert!(valid_id("5936d90786f7742b1420ba5b"));
         assert!(!valid_id("../token"));
         assert!(!valid_id(""));
+    }
+
+    /// The HTTP plugin's client (the app's fetches, and this module's) asks
+    /// for compressed bodies: the gzip/brotli features in Cargo.toml. A local
+    /// server only, nothing leaves the PC.
+    #[test]
+    fn requests_ask_for_compressed_bodies() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = server.local_addr().unwrap();
+        let seen = std::thread::spawn(move || {
+            let (mut s, _) = server.accept().unwrap();
+            let mut head = Vec::new();
+            let mut chunk = [0u8; 1024];
+            while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = s.read(&mut chunk).unwrap();
+                if n == 0 {
+                    break;
+                }
+                head.extend_from_slice(&chunk[..n]);
+            }
+            let _ = s.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
+            String::from_utf8_lossy(&head).to_ascii_lowercase()
+        });
+        // Same defaults as the plugin's own client (reqwest::ClientBuilder::new()).
+        let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(10)).build().unwrap();
+        let body = tauri::async_runtime::block_on(async move {
+            client.get(format!("http://{addr}/")).send().await.unwrap().text().await.unwrap()
+        });
+        assert_eq!(body, "ok");
+        let head = seen.join().unwrap();
+        let accept = head.lines().find(|l| l.starts_with("accept-encoding:")).unwrap_or_default();
+        assert!(accept.contains("gzip") && accept.contains("br"), "asked with {accept:?}");
     }
 
     // Live check against the real API with the stored key. Prints only

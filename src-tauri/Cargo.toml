@@ -11,7 +11,9 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
-tauri-plugin-http = "2"
+# gzip/brotli: asks the servers for compressed bodies (tarkov.dev's item list
+# comes as ~1.8 MB instead of ~17 MB); the app still gets the plain text.
+tauri-plugin-http = { version = "2", features = ["gzip", "brotli"] }
 tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

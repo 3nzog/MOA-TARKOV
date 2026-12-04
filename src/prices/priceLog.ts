@@ -1,17 +1,19 @@
 // "When is the best time to sell?" from the app's own records. tarkov.dev's
 // price history lives only in its API, which can be down for hours; its public
 // items file (json.tarkov.dev/regular/items) keeps updating. So the app reads
-// that file every half hour — only when it changed — and writes down, for the
-// items the player watches, the lowest flea offer, the 24 h average and the
-// number of offers. After a few days those records say at what hour of the day
-// (this PC's clock) and on what day of the week an item sells highest.
-// Kept in this PC's storage, at most MAX_DAYS of it.
+// that file once an hour — only when it changed, and never during a raid — and
+// writes down, for the items the player watches, the lowest flea offer, the
+// 24 h average and the number of offers. After a few days those records say at
+// what hour of the day (this PC's clock) and on what day of the week an item
+// sells highest. Kept in this PC's storage, at most MAX_DAYS of it.
 import { useEffect, useSyncExternalStore } from 'react';
 import { appFetch } from '../api/http';
 
 export const ITEMS_URL = 'https://json.tarkov.dev/regular/items';
 const KEY = 'tc_price_log_v1';
-const EVERY_MS = 30 * 60_000;
+// tarkov.dev rescans the watched items about hourly: reading more often adds
+// no sample, only another 17 MB download and parse.
+export const EVERY_MS = 60 * 60_000;
 const FIRST_AFTER_MS = 45_000;
 export const MAX_DAYS = 35;
 /** Days of records before "the best hour" is worth saying. */
@@ -183,25 +185,42 @@ export async function checkPrices(now = Date.now()): Promise<void> {
   save({ ...record(current, items, now), etag: res.headers.get('etag'), lastCheck: now });
 }
 
-/** Runs the reader while the app is open (also hidden in the tray). */
+/**
+ * How long until the items file is due to be read again (0: now): EVERY_MS
+ * after the last read, and after this session's last try (a failed one too).
+ * A time ahead of the clock (the clock was turned back) does not hold it off.
+ */
+export function nextCheckIn(lastCheck: number | null, now: number, lastTry: number | null = null): number {
+  let wait = 0;
+  for (const at of [lastCheck, lastTry]) {
+    if (at !== null && at <= now) wait = Math.max(wait, at + EVERY_MS - now);
+  }
+  return wait;
+}
+
+// When this session last started a read. Reads stay EVERY_MS apart even when
+// the recorder stops and starts again around a raid, and one still in flight
+// is never doubled.
+let lastTry: number | null = null;
+
+/** Runs the reader while the app is open (also hidden in the tray), once an hour at most. */
 export function usePriceRecorder(enabled: boolean): void {
   useEffect(() => {
     if (!enabled) return;
-    let busy = false;
+    let timer = 0;
     const run = () => {
-      if (busy) return;
-      busy = true;
-      void checkPrices()
-        .catch((e) => console.warn('[price log]', e))
-        .finally(() => {
-          busy = false;
-        });
+      const now = Date.now();
+      // Not due yet (read less than an hour ago, before a restart or a raid): wait for it.
+      const wait = nextCheckIn(current.lastCheck, now, lastTry);
+      if (wait > 0) {
+        timer = window.setTimeout(run, wait);
+        return;
+      }
+      lastTry = now;
+      void checkPrices(now).catch((e) => console.warn('[price log]', e));
+      timer = window.setTimeout(run, EVERY_MS);
     };
-    const first = window.setTimeout(run, FIRST_AFTER_MS);
-    const id = window.setInterval(run, EVERY_MS);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(id);
-    };
+    timer = window.setTimeout(run, Math.max(FIRST_AFTER_MS, nextCheckIn(current.lastCheck, Date.now(), lastTry)));
+    return () => window.clearTimeout(timer);
   }, [enabled]);
 }

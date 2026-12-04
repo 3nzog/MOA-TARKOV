@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { safeSet } from '../util/safeStorage';
 
 // Which screen side the Operator Rail lives on. People run this app on a
 // secondary monitor — left rail suits a monitor right of the primary, and
@@ -15,7 +16,8 @@ export const FOLLOW_ZOOM_DEFAULT = 1;
 const FLOOR_LOCK_KEY = 'tc_floor_lock';
 
 // User preferences that persist across launches, each written back to
-// localStorage whenever it changes.
+// localStorage whenever it changes (safeSet: a full storage must not throw
+// from an effect and take the app down).
 export function useSettings() {
   const [railSide, setRailSide] = useState<RailSide>(() =>
     localStorage.getItem(RAIL_SIDE_KEY) === 'right' ? 'right' : 'left',
@@ -34,16 +36,16 @@ export function useSettings() {
   );
 
   useEffect(() => {
-    localStorage.setItem(RAIL_SIDE_KEY, railSide);
+    safeSet(RAIL_SIDE_KEY, railSide);
   }, [railSide]);
   useEffect(() => {
-    localStorage.setItem(FOLLOW_CENTER_KEY, followCenter ? '1' : '0');
+    safeSet(FOLLOW_CENTER_KEY, followCenter ? '1' : '0');
   }, [followCenter]);
   useEffect(() => {
-    localStorage.setItem(FOLLOW_ZOOM_KEY, String(followZoom));
+    safeSet(FOLLOW_ZOOM_KEY, String(followZoom));
   }, [followZoom]);
   useEffect(() => {
-    localStorage.setItem(FLOOR_LOCK_KEY, floorLock ? '1' : '0');
+    safeSet(FLOOR_LOCK_KEY, floorLock ? '1' : '0');
   }, [floorLock]);
 
   return {

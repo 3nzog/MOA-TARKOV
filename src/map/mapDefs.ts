@@ -601,15 +601,20 @@ export function leafletBounds(def: MapDef): L.LatLngBoundsLiteral {
   ];
 }
 
-function applyRotationLL(latLng: L.LatLng, rotation: number): L.LatLng {
+// Turns a latLng by a fixed angle (degrees). cos/sin are worked out once per
+// map, not once per point: the CRS runs this for every marker at every zoom
+// step (thousands of times with every filter on).
+function rotationLL(rotation: number): (latLng: L.LatLng) => L.LatLng {
   const rad = (rotation * Math.PI) / 180;
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
-  const x = latLng.lng;
-  const y = latLng.lat;
-  const rx = x * cos - y * sin;
-  const ry = x * sin + y * cos;
-  return L.latLng(ry, rx);
+  return (latLng) => {
+    const x = latLng.lng;
+    const y = latLng.lat;
+    const rx = x * cos - y * sin;
+    const ry = x * sin + y * cos;
+    return L.latLng(ry, rx);
+  };
 }
 
 export function makeCRS(def: MapDef): L.CRS {
@@ -617,14 +622,15 @@ export function makeCRS(def: MapDef): L.CRS {
   const scaleX = tScaleX;
   const scaleY = tScaleZ * -1;
   const rotation = def.rotation;
+  const rotate = rotationLL(rotation);
+  const unrotate = rotationLL(-rotation);
 
   // Wrap LonLat to apply rotation in/out of the projection step.
   const lonlat = L.Projection.LonLat;
   const projection: L.Projection = {
     bounds: lonlat.bounds,
-    project: (latLng: L.LatLng) => lonlat.project(applyRotationLL(latLng, rotation)),
-    unproject: (point: L.Point) =>
-      applyRotationLL(lonlat.unproject(point), -rotation),
+    project: (latLng: L.LatLng) => lonlat.project(rotate(latLng)),
+    unproject: (point: L.Point) => unrotate(lonlat.unproject(point)),
   };
 
   return L.Util.extend({}, L.CRS.Simple, {

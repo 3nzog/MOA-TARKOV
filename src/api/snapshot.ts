@@ -12,7 +12,11 @@ import { appFetch } from './http';
 import type { ApiLang } from './tarkov-dev';
 import type { TarkovTask } from './types';
 
-const BASE_URL = 'https://raw.githubusercontent.com/mopocop/Tarkov-moa/main/data/snapshot';
+// Where CI commits the snapshot every day: data/snapshot on the app's own repo,
+// the one the .bat updates from. The upstream it was forked from
+// (mopocop/Tarkov-moa) still serves the task files, days behind, and none of
+// the progression ones (src/api/progression.ts reads them from here too).
+export const SNAPSHOT_URL = 'https://raw.githubusercontent.com/3nzog/MOA-TARKOV/main/data/snapshot';
 const FETCH_TIMEOUT_MS = 8000;
 
 // `maps` was a second field here until getMaps() was removed as uncalled; the
@@ -86,8 +90,8 @@ export async function remoteSnapshot<T>(
 ): Promise<SnapshotHit<T> | null> {
   if (field !== 'tasks') return null;
   const [base, locale] = await Promise.all([
-    fetchJson<SnapshotBase>(`${BASE_URL}/base.json`),
-    fetchJson<SnapshotLocale>(`${BASE_URL}/locale-${lang}.json`),
+    fetchJson<SnapshotBase>(`${SNAPSHOT_URL}/base.json`),
+    fetchJson<SnapshotLocale>(`${SNAPSHOT_URL}/locale-${lang}.json`),
   ]);
   return build<T>(base, locale);
 }

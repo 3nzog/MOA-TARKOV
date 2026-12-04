@@ -14,7 +14,7 @@ import { Lock } from '@phosphor-icons/react';
 import { MAPS, getGameToLatLng, getMapDef, leafletBounds, makeCRS } from '../map/mapDefs';
 import { canonicalMapId } from '../map/canonicalMap';
 import FloorVisualOverlay from '../map/FloorVisualOverlay';
-import { ALL_FLOORS } from '../map/FloorSwitcher';
+import { ALL_FLOORS } from '../map/floorClassify';
 import PlayerMarker from '../map/PlayerMarker';
 import { markerHtml } from '../squad/symbols';
 import { clock } from '../map/raidDuration';

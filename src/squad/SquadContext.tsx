@@ -605,7 +605,15 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   // one click (the ⋮ menu by this PC's name), and this PC still confirms it.
   const offerName = link.role === "game" && link.host?.hosting ? link.host.name : null;
   const pcName = link.host?.name ?? null;
+  // The addresses only ever go out with the party's messages, and looking them
+  // up costs the Rust side a PowerShell run: so only while in a party. Joining
+  // one later looks them up then; setSelfLink/setSelfPc resend the quests with them.
+  const inParty = state.code !== null;
   useEffect(() => {
+    // What needs no addresses is set at once (no stale offer goes out with the next quests).
+    if (!offerName) setSelfLink(null);
+    if (!pcName) setSelfPc(null);
+    if (!inParty || (!offerName && !pcName)) return;
     let alive = true;
     netLocalIps()
       .then((list) => {
@@ -619,7 +627,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [offerName, pcName, setSelfLink, setSelfPc]);
+  }, [inParty, offerName, pcName, setSelfLink, setSelfPc]);
   usePublishState("squad", state.code !== null ? state : null);
   const [mirror, setMirror] = useState<SquadState | null>(null);
   useMirroredState("squad", parseSquadSnapshot, (r) => setMirror(r.snap));

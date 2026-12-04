@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { exitReqs } from './extractReqs';
-import { extractsFromHtml } from './wikiExtracts';
+import { describe, expect, it, vi } from 'vitest';
+import type { Poi } from '../poi/types';
+import { exitReqs, exitReqsLookup, oncePerPoi } from './extractReqs';
+import { extractsFromHtml, findWikiExtract, type WikiExtract } from './wikiExtracts';
 
 const tags = (requirements: string, extra: { always?: boolean; singleUse?: boolean } = {}) =>
   exitReqs({ requirements, ...extra })?.tags.map((t) => (t.arg ? `${t.tag}:${t.arg}` : t.tag)) ?? null;
@@ -38,5 +39,77 @@ describe("what an exit asks for (the wiki's words, as tags)", () => {
       ['Cliff Descent', 'Red Rebel ice pick\nParacord', true, false],
       ['Dorms V-Ex', 'per player', false, true],
     ]);
+  });
+});
+
+describe("an exit's requirements looked up on its map's table", () => {
+  const rows: WikiExtract[] = [
+    { name: 'Cliff Descent', images: [], requirements: 'Red Rebel ice pick\nParacord' },
+    { name: 'Dorms V-Ex', images: [], requirements: 'per player', always: false },
+    { name: 'Crossroads', images: [], requirements: '-' },
+  ];
+  // What the lookup answered before it kept anything: the row, then its tags.
+  const direct = (names: string[]) => {
+    const row = findWikiExtract(rows, names);
+    return row ? (exitReqs(row) ?? { tags: [], text: '' }) : null;
+  };
+
+  it('answers like the row it finds, and each list of names only once', () => {
+    const lookup = exitReqsLookup(rows);
+    const asked = [
+      ['Cliff Descent'],
+      ['Спуск со скалы', 'Cliff Descent'],
+      ['Dorms V-Ex', 'Cliff Descent'],
+      ['Cliff Descent', 'Dorms V-Ex'],
+      ['Crossroad'],
+      ['ZB-1011'],
+      [],
+    ];
+    for (const names of asked) expect(lookup(names)).toEqual(direct(names));
+    // The map asks again on every render, each time with a new array.
+    expect(lookup(['Cliff Descent'])).toBe(lookup(['Cliff Descent']));
+    expect(lookup(['Crossroads'])).toEqual({ tags: [], text: '' });
+    expect(lookup(['ZB-1011'])).toBeNull();
+    // The names stay apart and in order (English first).
+    expect(lookup(['Dorms V-Ex', 'Cliff Descent'])?.tags.map((x) => x.tag)).toEqual(['pay', 'notAlways']);
+    expect(lookup(['Cliff Descent', 'Dorms V-Ex'])?.tags.map((x) => x.tag)).toEqual(['paracord', 'redRebel']);
+    expect(lookup(['Dorms V-Ex,Cliff Descent'])).toEqual(direct(['Dorms V-Ex,Cliff Descent']));
+  });
+
+  it('keeps answering right after it forgets (many names asked)', () => {
+    const lookup = exitReqsLookup(rows);
+    const first = lookup(['Cliff Descent']);
+    for (let i = 0; i < 600; i++) lookup([`Exit ${i}`]);
+    expect(lookup(['Cliff Descent'])).toEqual(first);
+    expect(lookup(['Exit 3'])).toBeNull();
+  });
+});
+
+describe('an answer per POI', () => {
+  const poi = (id: string, label: string): Poi => ({
+    id,
+    category: 'extract',
+    mapId: 'map',
+    position: { x: 0, y: 0, z: 0 },
+    label,
+    source: 'tarkov-dev',
+  });
+
+  it('works each POI out once (an empty answer too), and a reloaded POI again', () => {
+    const fn = vi.fn((p: Poi) => (p.label === 'none' ? null : p.label.toUpperCase()));
+    const of = oncePerPoi(fn);
+    const gate = poi('a', 'Gate');
+    const none = poi('b', 'none');
+    expect(of(gate)).toBe('GATE');
+    expect(of(gate)).toBe('GATE');
+    expect(of(none)).toBeNull();
+    expect(of(none)).toBeNull();
+    expect(fn).toHaveBeenCalledTimes(2);
+    // A language switch reloads the POIs: same id, a new name, a new answer.
+    expect(of({ ...gate, label: 'Portão' })).toBe('PORTÃO');
+    expect(fn).toHaveBeenCalledTimes(3);
+    // Rebuilt (new wiki rows, exit names or language): worked out again.
+    expect(oncePerPoi(fn)(gate)).toBe('GATE');
+    expect(fn).toHaveBeenCalledTimes(4);
   });
 });

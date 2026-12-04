@@ -1,6 +1,7 @@
 import i18n, { type Resource } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
+import { safeGet, safeSet } from '../util/safeStorage';
 
 // English is built in (it is the fallback for any missing text); every other
 // language is loaded on its own, only when chosen, so the app (and the phone
@@ -73,13 +74,38 @@ export function normalizeLang(raw: string | null | undefined): Lang | null {
   }
 }
 
-export async function detectGameLang(): Promise<Lang | null> {
+async function readGameLang(): Promise<Lang | null> {
   try {
     const raw = await invoke<string | null>('get_game_language');
     return normalizeLang(raw);
   } catch {
     return null; // outside Tauri, or the command/file was unavailable
   }
+}
+
+// The answer is kept for a while: every screenshot asks up to four times (the
+// ammo reader twice, the price and the quest readers), and each ask was an IPC
+// plus a read of Game.ini from disk. The game's language changes from its
+// settings, so the answer is dropped when this window gets the focus back (the
+// player has left the game) and after a few minutes anyway.
+const GAME_LANG_TTL_MS = 5 * 60_000;
+let gameLangMemo: { at: number; lang: Promise<Lang | null> } | null = null;
+let forgetOnFocus = false;
+
+export function detectGameLang(): Promise<Lang | null> {
+  const now = Date.now();
+  // A clock turned back counts as expired, not as fresh for longer.
+  const age = gameLangMemo ? now - gameLangMemo.at : -1;
+  if (gameLangMemo && age >= 0 && age < GAME_LANG_TTL_MS) return gameLangMemo.lang;
+  if (!forgetOnFocus && typeof window !== 'undefined') {
+    forgetOnFocus = true;
+    window.addEventListener('focus', () => {
+      gameLangMemo = null;
+    });
+  }
+  const lang = readGameLang();
+  gameLangMemo = { at: now, lang };
+  return lang;
 }
 
 /**
@@ -90,7 +116,7 @@ export async function detectGameLang(): Promise<Lang | null> {
  *   4. English
  */
 export async function resolveInitialLang(): Promise<Lang> {
-  const stored = normalizeLang(localStorage.getItem(LANG_STORAGE_KEY));
+  const stored = normalizeLang(safeGet(LANG_STORAGE_KEY));
   if (stored) return stored;
 
   const game = await detectGameLang();
@@ -120,7 +146,9 @@ export async function setupI18n(): Promise<void> {
 
 /** Persist + apply a user-chosen language (its texts loaded first, once). */
 export async function changeLang(lang: Lang): Promise<void> {
-  localStorage.setItem(LANG_STORAGE_KEY, lang);
+  // A full storage must not cost the switch itself: the choice then lasts
+  // this session only.
+  safeSet(LANG_STORAGE_KEY, lang);
   if (!i18n.hasResourceBundle(lang, 'translation')) {
     const texts = await loadTexts(lang);
     if (texts) i18n.addResourceBundle(lang, 'translation', texts, true, true);

@@ -14,7 +14,14 @@ import { appFetch } from '../api/http';
 export const CLOUD_URL = 'https://ygcrrkgtqrumfrclxipg.supabase.co';
 export const CLOUD_KEY = 'sb_publishable_giTqgjq3vZ_5eHc0fnZvOQ_NxHVxQp6';
 const HEARTBEAT_MS = 5 * 60_000;
-const NOTICES_MS = 60_000;
+// Notices are rare (a new version, a word from the player who set this up):
+// every 5 minutes is soon enough for one that arrives while the app sits in the
+// tray, and the window getting the focus asks too. Every minute was 1,440
+// requests a day, each on a new TLS connection, to read five rows.
+const NOTICES_MS = 5 * 60_000;
+// The focus asks only when the last ask is at least this old, so alt-tabbing
+// between the game and the app does not send a request each time.
+const NOTICES_FOCUS_GAP_MS = 60_000;
 const SEEN_KEY = 'tc_cloud_seen_v1';
 const INSTALL_KEY = 'tc_install_id_v1';
 
@@ -50,6 +57,30 @@ export function installId(): string {
   } catch {
     return crypto.randomUUID();
   }
+}
+
+// The exact commit this copy runs. It cannot change while the app is open (the
+// .bat updates the folder with the app closed, then reopens it), so it is
+// asked once, not on every heartbeat: each ask was an IPC call, and a
+// `git rev-parse` behind it. Only a real answer is kept: null (not a folder the
+// .bat updates, or git failed) is asked again on the next heartbeat, as before.
+let commitMemo: Promise<string | null> | null = null;
+
+export function sourceCommit(): Promise<string | null> {
+  if (!commitMemo) {
+    const ask: Promise<string | null> = invoke<string | null>('source_commit').then(
+      (commit) => {
+        if (!commit && commitMemo === ask) commitMemo = null;
+        return commit ?? null;
+      },
+      () => {
+        if (commitMemo === ask) commitMemo = null;
+        return null;
+      },
+    );
+    commitMemo = ask;
+  }
+  return commitMemo;
 }
 
 const headers = { apikey: CLOUD_KEY, 'Content-Type': 'application/json' };
@@ -151,7 +182,8 @@ export interface CloudInfo {
 /**
  * Runs while the app is open (also in the tray): the "I am here" every few
  * minutes (with the lines of the connection log about prints, linking and the
- * phone, for the remote diagnosis), and the notices every minute.
+ * phone, for the remote diagnosis), and the notices every few minutes and when
+ * the window gets the focus.
  */
 export function useCloud(info: CloudInfo, notify: (message: string) => void, onUpdateNotice: () => void, title: string): void {
   const latest = useRef(info);
@@ -170,7 +202,7 @@ export function useCloud(info: CloudInfo, notify: (message: string) => void, onU
     let lastDiag = '';
     const beat = async () => {
       const i = latest.current;
-      const commit = await invoke<string | null>('source_commit').catch(() => null);
+      const commit = await sourceCommit();
       await rpc('moa_heartbeat', {
         p_install_id: installId(),
         p_player_name: i.playerName || null,
@@ -195,26 +227,44 @@ export function useCloud(info: CloudInfo, notify: (message: string) => void, onU
   }, [key]);
 
   // Notices: shown once each, newest last. The first time on a PC only the
-  // newest one is shown (not the whole history).
+  // newest one is shown (not the whole history). Asked now, every few minutes,
+  // and when the window gets the focus (see NOTICES_FOCUS_GAP_MS).
   useEffect(() => {
     if (!inTauri()) return;
+    let lastAsk = 0;
+    // One ask at a time: two answering together would show the same notice twice.
+    let asking = false;
     const check = async () => {
-      const list = await fetchNotices().catch(() => null);
-      if (!list) return;
-      let seen = readSeen();
-      if (seen === null) seen = list.length > 1 ? list[1].id : 0;
-      const fresh = unseen(list, seen);
-      for (const n of fresh) {
-        cbs.current.notify(n.message);
-        if (!document.hasFocus() || document.hidden) void systemNotify(cbs.current.title, n.message);
-        if (n.level === 'update') cbs.current.onUpdateNotice();
+      if (asking) return;
+      asking = true;
+      lastAsk = Date.now();
+      try {
+        const list = await fetchNotices().catch(() => null);
+        if (!list) return;
+        let seen = readSeen();
+        if (seen === null) seen = list.length > 1 ? list[1].id : 0;
+        const fresh = unseen(list, seen);
+        for (const n of fresh) {
+          cbs.current.notify(n.message);
+          if (!document.hasFocus() || document.hidden) void systemNotify(cbs.current.title, n.message);
+          if (n.level === 'update') cbs.current.onUpdateNotice();
+        }
+        const top = list[0]?.id ?? seen;
+        if (top > seen) writeSeen(top);
+        else if (readSeen() === null) writeSeen(seen);
+      } finally {
+        asking = false;
       }
-      const top = list[0]?.id ?? seen;
-      if (top > seen) writeSeen(top);
-      else if (readSeen() === null) writeSeen(seen);
+    };
+    const onFocus = () => {
+      if (Date.now() - lastAsk >= NOTICES_FOCUS_GAP_MS) void check();
     };
     void check();
     const id = window.setInterval(() => void check(), NOTICES_MS);
-    return () => window.clearInterval(id);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 }

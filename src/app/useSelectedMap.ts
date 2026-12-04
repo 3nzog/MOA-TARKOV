@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DerivedQuestState } from '../quests/derive';
 import { getMapDef, SUPPORTED_MAP_NAMES } from '../map/mapDefs';
+import { safeSet } from '../util/safeStorage';
 
 const SELECTED_MAP_KEY = 'tc_selected_map';
 
@@ -43,7 +44,7 @@ export function useSelectedMap(questState: DerivedQuestState | null) {
   }, [questState]);
 
   useEffect(() => {
-    if (selectedMapId) localStorage.setItem(SELECTED_MAP_KEY, selectedMapId);
+    if (selectedMapId) safeSet(SELECTED_MAP_KEY, selectedMapId);
   }, [selectedMapId]);
 
   const selectedMapDef = useMemo(

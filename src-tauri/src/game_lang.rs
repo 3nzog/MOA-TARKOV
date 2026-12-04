@@ -47,11 +47,19 @@ pub fn parse_language(contents: &str) -> Option<String> {
     None
 }
 
-#[tauri::command]
-pub fn get_game_language() -> Option<String> {
+/// The game's language now (Game.ini is read on each call: the player may
+/// change it between screenshots).
+pub fn read_game_language() -> Option<String> {
     let p = game_ini_path()?;
     let contents = fs::read_to_string(&p).ok()?;
     parse_language(&contents)
+}
+
+/// For the window. Async: a command without it runs on the window's own
+/// thread, which a file read would hold up.
+#[tauri::command]
+pub async fn get_game_language() -> Option<String> {
+    read_game_language()
 }
 
 #[cfg(test)]
