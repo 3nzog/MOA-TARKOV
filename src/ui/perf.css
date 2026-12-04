@@ -1,0 +1,77 @@
+/* src/ui/perf.css: imported in main.tsx right after './index.css', so the
+   main window, the minimap overlay and the phone page all get it. */
+
+/* 1. Nothing loops forever. Signals pulse at most 3 times and rest. (Set the count
+      where each animation is declared; these !important caps are the guard.) */
+.raid-pill__dot,
+.floor-live-dot,
+.squad-conn-connected .squad-conn-dot,
+.tc-mk__ping,
+.tc-shared .tc-poi-glyph::after,
+.tc-poi-danger .tc-poi-glyph,
+.tc-route-stop--next::after,
+.spine__btn--update::after,
+.titlebar__update,
+.titlebar__update::after,
+.ob-pos-ring {
+  animation-iteration-count: 3 !important;
+}
+.appearance-marker__mk .tc-mk__dir { animation-iteration-count: 2 !important; }
+.tc-route-line,
+.minimap .tc-mk__ping { animation: none !important; }
+
+/* 2. Another window (the game) has the focus. MainWindow pauses the loops that
+      are running (document.getAnimations()); loops that START meanwhile wait here.
+      Every selector ends in a class that only looping elements carry, so toggling
+      html.app-unfocused restyles a few dozen elements, never the document.
+      NEVER write `html.app-unfocused *` (measured 7-86 ms per alt-tab). */
+html.app-unfocused .raid-pill__dot,
+html.app-unfocused .floor-live-dot,
+html.app-unfocused .squad-conn-dot,
+html.app-unfocused .tc-mk__ping,
+html.app-unfocused .tc-shared .tc-poi-glyph::after,
+html.app-unfocused .tc-poi-danger .tc-poi-glyph,
+html.app-unfocused .tc-route-stop--next::after,
+html.app-unfocused .spine__btn--update::after,
+html.app-unfocused .titlebar__update,
+html.app-unfocused .titlebar__update::after,
+html.app-unfocused .ui-spinner,
+html.app-unfocused .titlebar__spin {
+  animation-play-state: paused;
+}
+/* The follow camera keeps panning the map while the game has the focus: drop
+   the few backdrop blurs so no frame re-blurs anything. */
+html.app-unfocused .floor-switcher,
+html.app-unfocused .tc-zoom-dock,
+html.app-unfocused .tc-tools-dock,
+html.app-unfocused .map-card,
+html.app-unfocused .route-card,
+html.app-unfocused .price-card,
+html.app-unfocused .scav-chip,
+html.app-unfocused .raid-side-ask {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--glass-bg-solid);
+}
+html.app-unfocused .ui-modal-backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 3. Reduced motion: decorative loops rest in their final state. */
+@media (prefers-reduced-motion: reduce) {
+  .raid-pill__dot,
+  .floor-live-dot,
+  .squad-conn-connected .squad-conn-dot,
+  .tc-mk__ping,
+  .tc-poi-danger .tc-poi-glyph,
+  .tc-route-stop--next::after,
+  .spine__btn--update::after,
+  .titlebar__update,
+  .titlebar__update::after,
+  .ob-pos-ring,
+  .appearance-marker__mk .tc-mk__dir {
+    animation: none !important;
+  }
+  .tc-shared .tc-poi-glyph::after { animation: none !important; opacity: 0.6; }
+}

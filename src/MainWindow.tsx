@@ -10,26 +10,49 @@ import { PairingProvider } from './link/PairingProvider';
 import { useWebviewMemory } from './app/webviewMemory';
 import ErrorBoundary from './app/ErrorBoundary';
 import CloseAsk from './shell/CloseAsk';
-// The thermal look, after every component's own stylesheet (imported above through App).
-import './ui/thermal.css';
 
 /**
  * While another window (the game) has the focus, this one holds still: the
- * animations pause (ui/thermal.css), so it draws nothing it does not need to.
+ * loops that are running pause through the Web Animations API (no style
+ * recalc), loops that start meanwhile wait (one narrow rule in ui/perf.css),
+ * and one-shot entrances and transitions finish normally — so a page opened by
+ * an in-game screenshot is visible at once. Never a universal selector under
+ * html.app-unfocused: it restyled the whole document on every alt-tab (7-86 ms).
  */
 function useStillWhenUnfocused() {
   useEffect(() => {
     const root = document.documentElement;
-    const set = () => root.classList.toggle('app-unfocused', !document.hasFocus() || document.hidden);
-    set();
-    window.addEventListener('focus', set);
-    window.addEventListener('blur', set);
-    document.addEventListener('visibilitychange', set);
+    const held: Animation[] = [];
+    const isLoop = (a: Animation) => {
+      const n = a.effect?.getTiming().iterations ?? 1;
+      return n === Infinity || n > 1;
+    };
+    const resume = () => {
+      for (const a of held.splice(0)) if (a.playState === 'paused') a.play();
+    };
+    const sync = () => {
+      const away = document.hidden || !document.hasFocus();
+      if (away === root.classList.contains('app-unfocused')) return; // focus + blur both fire: act once
+      root.classList.toggle('app-unfocused', away); // narrow invalidation only (perf.css)
+      if (!away) return resume();
+      if (typeof document.getAnimations !== 'function') return; // jsdom
+      for (const a of document.getAnimations()) {
+        if (a.playState === 'running' && isLoop(a)) {
+          a.pause();
+          held.push(a);
+        }
+      }
+    };
+    sync();
+    window.addEventListener('focus', sync);
+    window.addEventListener('blur', sync);
+    document.addEventListener('visibilitychange', sync);
     return () => {
-      window.removeEventListener('focus', set);
-      window.removeEventListener('blur', set);
-      document.removeEventListener('visibilitychange', set);
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('blur', sync);
+      document.removeEventListener('visibilitychange', sync);
       root.classList.remove('app-unfocused');
+      resume();
     };
   }, []);
 }

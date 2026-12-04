@@ -1,4 +1,5 @@
 import type { PoiCategory } from "./types";
+import { TOKEN_HEX } from "../ui/tokens";
 
 // ---- Marker glyphs: Phosphor Icons (MIT), fill weight ----------------------
 // Raw SVG markup inlined at build time via Vite `?raw`. This file is the SINGLE
@@ -69,16 +70,17 @@ export const POI_CATEGORY_MAP: Record<PoiCategory, PoiCategoryMeta> =
 // feedback "redo markers to fit the new style") -----------------------------
 // Markers fill the glyph with one of these and draw a warm-ink outline
 // (#101208) around it — see .tc-poi-glyph in App.css.
+// The values live in tokens.css (--mk-*) and are mirrored in TOKEN_HEX.
 export const MARKER_COLORS = {
-  Y: "#E8C254", // quest gold — QUEST markers (see MarkerLayer; scroll icon)
-  G: "#45C878", // green      — PMC / friendly / medical
-  B: "#4FB8D8", // ice blue   — transit / custom markers
-  O: "#D89A4A", // amber      — scav / generic loot
-  R: "#E05252", // signal red — danger: sniper / cultist / boss / hazard
+  Y: TOKEN_HEX.mkQuest, // quest gold — QUEST markers (see MarkerLayer; scroll icon)
+  G: TOKEN_HEX.mkPmc, // green      — PMC / friendly / medical
+  B: TOKEN_HEX.mkTransit, // ice blue   — transit / custom markers
+  O: TOKEN_HEX.mkScav, // amber      — scav / generic loot
+  R: TOKEN_HEX.mkDanger, // signal red — danger: sniper / cultist / boss / hazard
   /** Scav snipers: brighter than every other red on the map, on purpose. */
-  SNIPER: "#FF2D2D",
-  MINE: "#F08A24",
-  KEY: "#C9CDB8",
+  SNIPER: TOKEN_HEX.mkSniper,
+  MINE: TOKEN_HEX.mkMine,
+  KEY: TOKEN_HEX.mkKey,
 } as const;
 
 // ---- Glyph resolution (keyed by facet) --------------------------------------

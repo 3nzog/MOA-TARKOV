@@ -13,9 +13,10 @@ import { heatAt, HOT } from './heat';
 import type { Point } from './plan';
 import type { RaidRoute } from './useRaidRoute';
 import { shortNumber, stopDetail, stopHotReason, stopTitle } from './describe';
+import { TOKEN_HEX } from '../ui/tokens';
 
 // The thermal scale (tokens.css): the route is the cold line, heat is orange, loot the hot yellow.
-const LINE = '#8fe9ff';
+const LINE = TOKEN_HEX.mapCold;
 const HOT_LINE = '#ff6f00';
 const LOOT = '#ffd54f';
 

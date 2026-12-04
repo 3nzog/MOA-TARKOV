@@ -7,6 +7,7 @@
 import type { TaskObjective } from '../api/types';
 import { canonicalMapId } from '../map/canonicalMap';
 import type { Poi } from '../poi/types';
+import { TOKEN_HEX } from '../ui/tokens';
 
 export const MINIMAP_LABEL = 'minimap';
 export const EV_STATE = 'minimap-state';
@@ -210,7 +211,7 @@ export interface MinimapRoute {
 }
 
 /** The colour of the route on every map. */
-export const ROUTE_COLOR = '#8fe9ff';
+export const ROUTE_COLOR = TOKEN_HEX.mapCold;
 const ROUTE_MAX_POINTS = 400;
 
 /**

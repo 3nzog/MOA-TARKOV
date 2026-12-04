@@ -1,88 +1,132 @@
 /* ============================================================================
-   THERMAL — design tokens (single source of truth)
-   Concept: the app seen through a thermal sight. Cold violet-black surfaces;
-   heat (where players are) is the identity, in the iron-bow scale from cold
-   violet through magenta and orange to white; your route and LIVE signals are
-   the cold cyan line cutting through it. Frosted glass panels, springy motion.
-   The light theme is the sight's "black-hot" mode. See docs/DESIGN-DIRECTION.md.
-   Every component in src/ui/ consumes these; never hardcode hex at call sites.
+   GRAPHITE: design tokens (single source of truth for every window).
+   Warm graphite surfaces, one brass accent, colour only where it means something.
+   Elevation comes from lightness; glass is only for controls that sit on the map.
+   tokens.test.ts reads the FIRST literal of --accent, --text-dim and --bg-sunken:
+   keep the dark block first and TOKEN_HEX (src/ui/tokens.ts) equal to it.
    ========================================================================== */
-
 :root {
-  /* ---- Color: surfaces (cold violet-black, hue ~260°) ---------------------- */
-  --bg-sunken: #06040d;      /* map gutter, deepest wells */
-  --bg: #0c0916;             /* app canvas */
-  --surface-1: #130f20;      /* rail, panels, cards */
-  --surface-2: #1b1630;      /* raised rows, inputs */
-  --surface-3: #251e3f;      /* hover, pressed rows */
-  --border: #241d38;         /* hairlines */
-  --border-strong: #372c55;  /* dividers, input borders */
+  /* ---- Surfaces: warm graphite, OKLCH hue ~75, chroma <= 0.005 ---------------- */
+  --bg-sunken: #090807;        /* deepest wells, segmented track, kbd */
+  --bg: #0e0d0b;               /* canvas, title bar, spine, intro veil */
+  --surface-1: #141311;        /* rail, pages, glass base */
+  --surface-2: #1a1816;        /* cards inside panels, tables, raised rows */
+  --surface-3: #22201e;        /* solid hover / pressed */
+  --surface-overlay: #1c1b19;  /* NEW menus, popovers, dialogs, toasts */
+  --surface-raised: #2a2826;   /* NEW segmented thumb, tooltip */
 
-  /* ---- Color: text -------------------------------------------------------- */
-  --text: #f2effa;           /* primary, cool white */
-  --text-dim: #a8a1c4;       /* secondary */
-  --text-faint: #6c6590;     /* tertiary, etched labels, placeholders */
+  /* One overlay ink drives every translucent state; the light theme flips it. */
+  --tone: #fffaf2;                                                    /* NEW */
+  --hover: color-mix(in srgb, var(--tone) 4.5%, transparent);         /* NEW */
+  --pressed: color-mix(in srgb, var(--tone) 7%, transparent);         /* NEW */
+  --selected: color-mix(in srgb, var(--tone) 8%, transparent);        /* NEW */
+  --field: color-mix(in srgb, var(--tone) 3.5%, transparent);         /* NEW input fill */
+  --border: color-mix(in srgb, var(--tone) 8%, transparent);          /* hairline */
+  --border-strong: color-mix(in srgb, var(--tone) 13%, transparent);  /* dividers, control outlines */
+  --border-hover: color-mix(in srgb, var(--tone) 18%, transparent);   /* NEW */
 
-  /* ---- Color: heat accent (CTAs, active, focus) --------------------------- */
-  /* The default; Settings → Appearance overrides --accent / --accent-ink on
-     <html> (src/appearance), and the rest of the family follows it. */
-  --accent: #ff7a2f;
-  --accent-hover: color-mix(in srgb, var(--accent) 80%, white);
-  --accent-pressed: color-mix(in srgb, var(--accent) 82%, black);
-  --accent-ink: #1a0800;                    /* text on the accent */
-  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent); /* tinted fills */
-  --accent-glow: color-mix(in srgb, var(--accent) 45%, transparent); /* focus ring, marker halo */
+  /* ---- Text (contrast on --surface-1 / --surface-2) --------------------------- */
+  --text: #edebe7;             /* 15.6 / 14.9 */
+  --text-dim: #aba7a2;         /*  7.8 /  7.4 */
+  --text-faint: #8c8884;       /*  5.3 /  5.0 (4.6 on --surface-3) */
+  --text-ghost: #5f5c58;       /* NEW 2.8: disabled and decoration only */
 
-  /* ---- Color: signals ------------------------------------------------------ */
-  --live: #6ff3ff;                       /* LIVE only (cold): player, fresh ping, connected */
-  --live-soft: rgba(111, 243, 255, 0.14);
-  --danger: #ff3d6e;
-  --danger-soft: rgba(255, 61, 110, 0.15);
-  --warn: #ffb23f;
-  --warn-soft: rgba(255, 178, 63, 0.15);
-  --info: #8f8cff;
-  --info-soft: rgba(143, 140, 255, 0.15);
+  /* ---- Accent: brass. Settings > Appearance writes --accent-base / --accent-ink. */
+  --accent: #c9a86a;           /* 8.2 on --surface-1; ink #10140f 8.2 */
+  --accent-hover: color-mix(in srgb, var(--accent) 88%, var(--bg));
+  --accent-pressed: color-mix(in srgb, var(--accent) 78%, var(--bg));
+  --accent-ink: #10140f;       /* fallback; JS writes the max-contrast ink */
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-glow: color-mix(in srgb, var(--accent) 40%, transparent);
+  --focus: color-mix(in srgb, var(--accent) 60%, transparent);       /* NEW focus outline */
 
-  /* ---- Color: the thermal scale (heat, cold, glows) ------------------------ */
-  --heat-0: #1b0a3a;   /* coldest */
+  /* ---- Signals: always with a dot, icon or word. Soft fill = --soft-mix. ------- */
+  --soft-mix: 14%;                                                     /* NEW */
+  --live: #5ed9e6;             /* LIVE only: player, ping, connected (11.1) */
+  --live-soft: color-mix(in srgb, var(--live) var(--soft-mix), transparent);
+  --danger: #ed6865;           /* 6.0 */
+  --danger-soft: color-mix(in srgb, var(--danger) var(--soft-mix), transparent);
+  --warn: #f3ae51;             /* 9.7 */
+  --warn-soft: color-mix(in srgb, var(--warn) var(--soft-mix), transparent);
+  --info: #83abf4;             /* 8.0 */
+  --info-soft: color-mix(in srgb, var(--info) var(--soft-mix), transparent);
+  --success: #64cd8e;          /* NEW 9.4 (ballistics' missing token) */
+  --success-soft: color-mix(in srgb, var(--success) var(--soft-mix), transparent);
+  --quest: #ecd05a;            /* NEW quest yellow in the chrome (12.2) */
+  --quest-soft: color-mix(in srgb, var(--quest) var(--soft-mix), transparent);
+  --scav: #ef8f51;             /* NEW scav side (7.7) */
+  --scav-soft: color-mix(in srgb, var(--scav) var(--soft-mix), transparent);
+  --close-hover: #c42b1c;      /* NEW window close (white glyph 5.7) */
+  --scrim: rgba(6, 5, 4, 0.6); /* NEW modal backdrop */
+  --tooltip-bg: var(--surface-raised);  /* NEW */
+  --tooltip-text: var(--text);          /* NEW */
+  --switch-thumb: #e9e6e0;     /* NEW switch thumb when off */
+
+  /* ---- Data-viz only (heat map, hot route). Never chrome. TS mirrors these. --- */
+  --heat-0: #1b0a3a;
   --heat-1: #5b1a8c;
   --heat-2: #c2185b;
   --heat-3: #ff6f00;
   --heat-4: #ffd54f;
-  --heat-5: #ffffff;   /* hottest */
+  --heat-5: #ffffff;
   --heat-scale: linear-gradient(90deg, var(--heat-0), var(--heat-1), var(--heat-2), var(--heat-3), var(--heat-4), var(--heat-5));
-  --cold: #8fe9ff;     /* the route: the cold line through the heat */
-  --glow-hot: 0 0 22px rgba(255, 111, 0, 0.45);
-  --glow-cold: 0 0 18px rgba(111, 243, 255, 0.4);
-  /* The canvas behind everything: faint heat rising from below, cold above. */
+  --cold: #8fe9ff;             /* route in the chrome; RouteLayer LINE mirrors it */
+  --glow-hot: 0 0 16px rgba(255, 111, 0, 0.28);
+  --glow-cold: 0 0 14px rgba(143, 233, 255, 0.24);
+  /* The canvas: one faint, static light from above. */
   --ambient:
-    radial-gradient(1100px 620px at 88% 115%, rgba(255, 111, 0, 0.09), transparent 62%),
-    radial-gradient(900px 520px at 12% -12%, rgba(91, 26, 140, 0.26), transparent 62%),
+    radial-gradient(1200px 640px at 50% -12%, color-mix(in srgb, var(--tone) 3.5%, transparent), transparent 70%),
     var(--bg);
 
-  /* ---- Color: on-map ink (drawn over third-party map art, so contrast is
-     maximal on purpose, not tuned to the chrome palette) ------------------- */
-  --map-ink: #101208;    /* marker + label outlines (warm near-black) */
-  --map-label: #ffffff;  /* names floated on the map */
+  /* ---- On-map ink: the map stays dark in BOTH themes (never overridden) ------- */
+  --map-bg: #0b0a09;                         /* NEW .map-stage, minimap well */
+  --map-ink: #101208;                        /* marker and glyph outlines (unchanged) */
+  --map-label: #ffffff;
+  --map-label-dim: rgba(255, 255, 255, 0.64);                          /* NEW place names */
+  --map-halo: 0 0 2px rgba(0, 0, 0, 0.92), 0 0 6px rgba(0, 0, 0, 0.55); /* NEW text-shadow */
+  --map-chip: rgba(13, 12, 10, 0.82);        /* NEW quest-name pill */
+  --map-live: #5ed9e6;                       /* NEW player / squad live colour on the map */
+  --map-cold: #8fe9ff;                       /* NEW route stops on the map */
+  --map-danger: #ff6b6b;                     /* NEW sniper / mine labels and zones */
+  /* Marker palette: mirrors MARKER_COLORS (src/poi/registry.ts); add to TOKEN_HEX. */
+  --mk-quest: #e8c254;
+  --mk-upcoming: #9fb7cf;
+  --mk-pmc: #45c878;
+  --mk-scav: #d89a4a;
+  --mk-transit: #4fb8d8;
+  --mk-danger: #e05252;
+  --mk-sniper: #ff2d2d;
+  --mk-mine: #f08a24;
+  --mk-key: #c9cdb8;
 
-  /* ---- Typography ---------------------------------------------------------- */
-  --font-ui: 'Inter Variable', 'Inter', 'Segoe UI', system-ui, sans-serif;
-  --font-display: 'Big Shoulders Stencil Display', 'Barlow Condensed', 'Inter Variable', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', Consolas, monospace;
+  /* ---- Typography ------------------------------------------------------------- */
+  --font-ui: 'Inter Variable', 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Inter Variable', 'Inter', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --font-brand: 'Big Shoulders Stencil Display', 'Inter Variable', system-ui, sans-serif; /* NEW wordmark >= 28px only */
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
 
-  /* Sizes follow the "text size" preference (--font-scale, set on <html>). */
-  --fs-micro: calc(12px * var(--font-scale, 1));       /* etched labels */
-  --fs-caption: calc(13px * var(--font-scale, 1));
-  --fs-body: calc(14px * var(--font-scale, 1));        /* desktop default */
+  --fs-nano: calc(11px * var(--font-scale, 1));        /* NEW eyebrows, tags, kbd, counts */
+  --fs-micro: calc(12px * var(--font-scale, 1));       /* labels, hints, th, tooltips */
+  --fs-caption: calc(13px * var(--font-scale, 1));     /* rows, menus, tabs, controls */
+  --fs-body: calc(14px * var(--font-scale, 1));        /* body, root */
+  --fs-heading: calc(15px * var(--font-scale, 1));     /* NEW panel / card / empty-state titles */
   --fs-body-lg: calc(16px * var(--font-scale, 1));
-  --fs-title: calc(18px * var(--font-scale, 1));
-  --fs-display-sm: calc(22px * var(--font-scale, 1));  /* stencil display */
-  --fs-display: calc(30px * var(--font-scale, 1));     /* stencil display */
+  --fs-title: calc(18px * var(--font-scale, 1));       /* dialog titles */
+  --fs-display-sm: calc(20px * var(--font-scale, 1));  /* page titles (was 22, stencil) */
+  --fs-stat: calc(24px * var(--font-scale, 1));        /* NEW KPI numerals */
+  --fs-display: calc(28px * var(--font-scale, 1));     /* the one hero (was 30, stencil) */
+  --lh-tight: 1.2;           /* NEW */
+  --lh-snug: 1.35;           /* NEW */
+  --lh-body: 1.5;            /* NEW */
+  --lh-relaxed: 1.6;         /* NEW */
+  --track-label: 0.06em;     /* uppercase eyebrows and tags (was 0.07em) */
+  --track-wide: 0.14em;      /* NEW title-bar name; map place names use 0.12em */
+  --track-body: -0.006em;    /* NEW 14px */
+  --track-tight: -0.011em;   /* NEW 15-16px */
+  --track-title: -0.015em;   /* NEW 18-20px */
+  --track-display: -0.022em; /* NEW 24px and up */
 
-  --track-label: 0.07em;  /* tracking for etched uppercase labels */
-
-  /* ---- Spacing (4px base grid) --------------------------------------------- */
-  /* Scaled by the density preference (--density: 0.8 compact … 1.18 roomy). */
+  /* ---- Spacing (4px grid x density 0.8 / 1 / 1.18), unchanged ------------------ */
   --sp-0: calc(2px * var(--density, 1));
   --sp-1: calc(4px * var(--density, 1));
   --sp-2: calc(8px * var(--density, 1));
@@ -91,132 +135,207 @@
   --sp-5: calc(24px * var(--density, 1));
   --sp-6: calc(32px * var(--density, 1));
   --sp-7: calc(48px * var(--density, 1));
+  --pad-panel: var(--sp-4);  /* NEW 16 */
+  --pad-page: var(--sp-5);   /* NEW 24 */
 
-  /* ---- Radius (scaled by the "corners" preference) -------------------------- */
-  --r-sm: calc(5px * var(--radius-scale, 1));
+  /* ---- Control heights follow density (compact / normal / roomy) --------------- */
+  --h-xs: calc(24px + (var(--density, 1) - 1) * 10px);      /* NEW 22 / 24 / 26 */
+  --h-sm: calc(28px + (var(--density, 1) - 1) * 20px);      /* NEW 24 / 28 / 32 */
+  --h-md: calc(32px + (var(--density, 1) - 1) * 20px);      /* NEW 28 / 32 / 36 */
+  --h-lg: calc(40px + (var(--density, 1) - 1) * 20px);      /* NEW 36 / 40 / 44 */
+  --h-row: calc(34px + (var(--density, 1) - 1) * 20px);     /* NEW 30 / 34 / 38 list + table rows */
+  --h-row-lg: calc(48px + (var(--density, 1) - 1) * 30px);  /* NEW 42 / 48 / 54 settings rows */
+  --h-titlebar: 36px;        /* NEW fixed: drag region, caption buttons */
+  --spine-w: 56px;           /* NEW mirrored in App.tsx chromeWidth */
+
+  /* ---- Radius (corners preference) --------------------------------------------- */
+  --r-xs: calc(4px * var(--radius-scale, 1));   /* NEW kbd, checkbox, tags */
+  --r-sm: calc(6px * var(--radius-scale, 1));   /* was 5 */
   --r-md: calc(8px * var(--radius-scale, 1));
   --r-lg: calc(12px * var(--radius-scale, 1));
-  --r-xl: calc(18px * var(--radius-scale, 1));
+  --r-xl: calc(16px * var(--radius-scale, 1));  /* was 18 */
   --r-pill: 9999px;
 
-  /* ---- Elevation (panels float over the map; little else floats) ------------ */
-  --edge: inset 0 1px 0 rgba(255, 255, 255, 0.05); /* frosted top edge */
-  --elev-1: 0 1px 2px rgba(3, 1, 10, 0.45);
-  --elev-2: 0 6px 20px rgba(3, 1, 10, 0.5);
-  --elev-3: 0 16px 48px rgba(3, 1, 10, 0.6);
+  /* ---- Elevation: in-flow surfaces get none; only floating layers cast shadows -- */
+  --edge: inset 0 1px 0 color-mix(in srgb, var(--tone) 5%, transparent);
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --elev-2: 0 8px 24px -6px rgba(0, 0, 0, 0.55), 0 2px 6px -2px rgba(0, 0, 0, 0.35);
+  --elev-3: 0 24px 64px -16px rgba(0, 0, 0, 0.7), 0 8px 20px -8px rgba(0, 0, 0, 0.4);
 
-  /* ---- Motion (see DESIGN-DIRECTION.md — input never blocked) --------------- */
-  --dur-fast: 140ms;   /* hover, press */
-  --dur-base: 220ms;   /* toggles, fades */
-  --dur-slow: 380ms;   /* panels, modals (springs) */
-  --dur-grand: 560ms;  /* onboarding scenes, big reveals */
+  /* ---- Motion ------------------------------------------------------------------ */
+  --dur-fast: 120ms;   /* hover, press, colour, tooltip, menu exit */
+  --dur-base: 180ms;   /* menus, dialogs, indicators, switch, page */
+  --dur-slow: 260ms;   /* rail panel, map cards, toasts */
+  --dur-grand: 420ms;  /* onboarding scenes only */
+  --dur-exit: 140ms;   /* NEW every exit */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
-  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
-  /* A real spring: overshoots a little and settles (panels, cards, the map). */
-  --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077 21.8%, 1.104 24.2%, 1.11, 1.103 28.4%, 1.042 37.2%, 1.018 41.6%, 0.995 49.4%, 0.993 55.4%, 1 66.6%, 1);
-  --stagger: 38ms;     /* between items entering one after another */
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);        /* NEW exits */
+  --ease-pop: cubic-bezier(0.3, 1.25, 0.5, 1);  /* 2% overshoot: switch thumb, badge, intro dot */
+  --ease-spring: linear(0, 0.075 5%, 0.234 10%, 0.411 15%, 0.574 20%, 0.708 25%, 0.81 30%, 0.884 35%, 0.935 40%, 0.967 45%, 0.987 50%, 0.998 55%, 1.004 60%, 1.006 70%, 1.003 85%, 1); /* 0.6% overshoot */
+  --stagger: 24ms;     /* first mount of page cards only, max 6 */
 
-  /* ---- Z scale ---------------------------------------------------------------- */
-  --z-map-ui: 500;     /* floor switcher, on-map chrome */
+  /* ---- Z scale ----------------------------------------------------------------- */
+  --z-map-ui: 500;
   --z-rail: 800;
+  --z-map-card: 900;   /* NEW replaces raw 900 */
   --z-modal: 1000;
   --z-toast: 1100;
+  --z-titlebar: 1100;  /* NEW */
   --z-tooltip: 1200;
+  --z-intro: 3000;     /* NEW replaces raw 3000 */
 }
 
-/* Reduced motion: every duration token collapses to 0, so transitions and the
-   token-timed entrances (modal, toast, rail panel, onboarding) land instantly.
-   Looping ambient signals are stopped next to where they are defined. One-shot
-   feedback that carries information (a squadmate's ping, the spinner) stays. */
-@media (prefers-reduced-motion: reduce) {
+/* Whole-pixel control heights where round() exists (crisp hairlines at "roomy"). */
+@supports (width: round(1.5px, 1px)) {
   :root {
-    --dur-fast: 0ms;
-    --dur-base: 0ms;
-    --dur-slow: 0ms;
-    --dur-grand: 0ms;
+    --h-xs: round(calc(24px + (var(--density, 1) - 1) * 10px), 1px);
+    --h-sm: round(calc(28px + (var(--density, 1) - 1) * 20px), 1px);
+    --h-md: round(calc(32px + (var(--density, 1) - 1) * 20px), 1px);
+    --h-lg: round(calc(40px + (var(--density, 1) - 1) * 20px), 1px);
+    --h-row: round(calc(34px + (var(--density, 1) - 1) * 20px), 1px);
+    --h-row-lg: round(calc(48px + (var(--density, 1) - 1) * 30px), 1px);
   }
 }
 
-/* ---- Glass ----------------------------------------------------------------
-   The material of every floating surface (rail, spine, modals, map docks).
-   Its knobs come from Settings → Appearance (src/appearance/appearance.ts). */
+/* ---- Glass: only controls and cards that sit ON the map ------------------------
+   Knob inputs are the "Frosted" defaults; appearance.ts writes the user's values
+   on <html>. The opacity knob keeps its 0.15-1 range and its presets: each tier
+   maps it onto a legibility floor instead of clamping it. */
 :root {
   --glass-blur: 22px;
   --glass-opacity: 0.6;
   --glass-sat: 1.3;
   --glass-edge: 0.5;
   --glass-tint: #ffffff;
+  --glass-dim: 0.8;                     /* NEW darkens the map seen through dark glass */
+  --glass-keyline: rgba(0, 0, 0, 0.45); /* NEW outer 1px edge against bright map art */
+  /* Icon-only docks: Clear .69 / Frosted .82 / Solid .96 (worst case .62). */
+  --glass-fill-dock: calc((0.55 + 0.45 * var(--glass-opacity)) * 100%);  /* NEW */
+  /* Text over the map (floor switcher, map / route / price cards, chips): .89 / .94 / .99. */
+  --glass-fill-card: calc((0.84 + 0.16 * var(--glass-opacity)) * 100%);  /* NEW */
   --glass-bg:
-    linear-gradient(
-      color-mix(in srgb, var(--glass-tint) 6%, transparent),
-      color-mix(in srgb, var(--glass-tint) 2%, transparent)
-    ),
-    color-mix(in srgb, var(--surface-1) calc(var(--glass-opacity) * 100%), transparent);
+    linear-gradient(color-mix(in srgb, var(--glass-tint) 5%, transparent), transparent 48px),
+    color-mix(in srgb, var(--surface-1) var(--glass-fill-dock), transparent);
   --glass-bg-strong:
-    linear-gradient(
-      color-mix(in srgb, var(--glass-tint) 6%, transparent),
-      color-mix(in srgb, var(--glass-tint) 2%, transparent)
-    ),
-    color-mix(in srgb, var(--surface-1) calc(max(var(--glass-opacity), 0.84) * 100%), transparent);
-  --glass-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  --glass-edge-light: color-mix(in srgb, #ffffff calc(var(--glass-edge) * 34%), transparent);
-  --glass-hairline: color-mix(in srgb, #ffffff calc(var(--glass-edge) * 13%), transparent);
+    linear-gradient(color-mix(in srgb, var(--glass-tint) 4%, transparent), transparent 48px),
+    color-mix(in srgb, var(--surface-1) var(--glass-fill-card), transparent);
+  /* NEW the same surfaces while the game has the focus: no blur. */
+  --glass-bg-solid: color-mix(in srgb, var(--surface-1) 94%, transparent);
+  /* NEW content panels (spine is --bg; rail, pages): opaque. The tint knob reaches them as a sheen. */
+  --surface-panel:
+    linear-gradient(color-mix(in srgb, var(--glass-tint) 3%, transparent), transparent 240px),
+    var(--surface-1);
+  --glass-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)) brightness(var(--glass-dim));
+  --glass-edge-light: color-mix(in srgb, #ffffff calc(var(--glass-edge) * 24%), transparent);
+  --glass-hairline: color-mix(in srgb, var(--tone) calc(var(--glass-edge) * 18%), transparent);
   --glass-shadow:
     inset 0 1px 0 var(--glass-edge-light),
     inset 0 0 0 1px var(--glass-hairline),
-    0 18px 50px -22px rgba(3, 1, 10, 0.8);
+    0 0 0 1px var(--glass-keyline),
+    0 2px 6px -2px rgba(0, 0, 0, 0.3),
+    0 16px 40px -18px rgba(0, 0, 0, 0.72);
 }
 
-/* The accent picked in Settings → Appearance arrives as --accent-base. */
-:root { --accent: var(--accent-base, #ff7a2f); }
+/* The accent picked in Settings > Appearance arrives as --accent-base. */
+:root { --accent: var(--accent-base, #c9a86a); }
 
-/* ---- Light theme: the sight's "black-hot" mode ------------------------------- */
+/* ---- Light theme ("paper"): same structure, warm-black hairlines, white rim.
+   Only the chrome flips: --map-*, --mk-*, --heat-* keep their dark-map values. */
 :root[data-theme='light'] {
   color-scheme: light;
-  /* Bright accents wash out on light surfaces: darken for text and fills. */
-  --accent: color-mix(in srgb, var(--accent-base, #ff7a2f) 72%, black);
-  --bg-sunken: #e2dfeb;
-  --bg: #efedf5;
-  --surface-1: #fdfcff;
-  --surface-2: #f2f0f8;
-  --surface-3: #e5e1f0;
-  --border: #dbd6e7;
-  --border-strong: #c2bad5;
-  --text: #150e26;
-  --text-dim: #52496d;
-  --text-faint: #847b9e;
-  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
-  --live: #0a8fb3;
-  --live-soft: rgba(10, 143, 179, 0.14);
-  --cold: #0a8fb3;
-  --glow-hot: 0 0 18px rgba(214, 84, 0, 0.25);
-  --glow-cold: 0 0 14px rgba(10, 143, 179, 0.25);
+  /* JS writes --accent-light: #1c1b19 for near-white accents, else the accent
+     darkened from 60% (in 2% steps) until it and its ink reach 4.5:1. */
+  --accent: var(--accent-light, color-mix(in srgb, var(--accent-base, #c9a86a) 60%, black));
+  --accent-hover: color-mix(in srgb, var(--accent) 90%, black);
+  --accent-pressed: color-mix(in srgb, var(--accent) 80%, black);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-glow: color-mix(in srgb, var(--accent) 35%, transparent);
+  --focus: color-mix(in srgb, var(--accent) 55%, transparent);
+
+  --tone: #1c1914;             /* flips --hover / --pressed / --selected / --edge tints */
+  --field: #ffffff;            /* inputs are white wells with a border */
+  --bg-sunken: #e9e7e3;
+  --bg: #f4f2ef;
+  --surface-1: #ffffff;
+  --surface-2: #f7f6f3;
+  --surface-3: #eeece8;
+  --surface-overlay: #ffffff;
+  --surface-raised: #ffffff;   /* segmented thumb on the grey --bg-sunken track */
+  --border: rgba(28, 25, 20, 0.1);
+  --border-strong: rgba(28, 25, 20, 0.16);
+  --border-hover: rgba(28, 25, 20, 0.24);
+
+  /* Text (contrast on white / --bg / --surface-3) */
+  --text: #181613;             /* 18.1 / 16.2 / 15.3 */
+  --text-dim: #4d4a46;         /*  8.8 /  7.9 /  7.5 */
+  --text-faint: #6a6762;       /*  5.6 /  5.0 /  4.8 (4.6 on --bg-sunken) */
+  --text-ghost: #a3a09b;       /*  disabled only */
+
+  /* Signals darkened for paper: >= 4.6:1 on their own 10% soft fill */
+  --soft-mix: 10%;
+  --live: #006d82;
+  --danger: #b13131;
+  --warn: #955905;
+  --info: #305eb7;
+  --success: #117342;
+  --quest: #7d6200;
+  --scav: #a54b0e;
+  --cold: #006d82;             /* the route in the chrome; the line on the map stays --map-cold */
+  --scrim: rgba(28, 25, 20, 0.32);
+  --tooltip-bg: #1c1b19;       /* tooltips invert in light */
+  --tooltip-text: #f4f2ef;
+  --switch-thumb: #ffffff;
+  --glow-hot: 0 0 14px rgba(214, 84, 0, 0.18);
+  --glow-cold: 0 0 12px rgba(0, 109, 130, 0.18);
   --ambient:
-    radial-gradient(1100px 620px at 88% 115%, rgba(255, 111, 0, 0.08), transparent 62%),
-    radial-gradient(900px 520px at 12% -12%, rgba(91, 26, 140, 0.1), transparent 62%),
+    radial-gradient(1200px 640px at 50% -12%, #ffffff, transparent 70%),
     var(--bg);
-  --edge: inset 0 1px 0 rgba(255, 255, 255, 0.75);
-  --elev-1: 0 1px 2px rgba(21, 14, 38, 0.12);
-  --elev-2: 0 6px 20px rgba(21, 14, 38, 0.14);
-  --elev-3: 0 16px 48px rgba(21, 14, 38, 0.18);
+
+  --edge: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --elev-1: 0 1px 2px rgba(28, 25, 20, 0.08);
+  --elev-2: 0 8px 24px -8px rgba(28, 25, 20, 0.16), 0 2px 6px -2px rgba(28, 25, 20, 0.08);
+  --elev-3: 0 24px 56px -16px rgba(28, 25, 20, 0.22), 0 8px 20px -8px rgba(28, 25, 20, 0.1);
+
+  /* Light glass over the (dark) map: same fills, no backdrop dimming */
+  --glass-dim: 1;
+  --glass-keyline: rgba(28, 25, 20, 0.12);
   --glass-shadow:
     inset 0 1px 0 var(--glass-edge-light),
-    inset 0 0 0 1px color-mix(in srgb, #000000 calc(var(--glass-edge) * 10%), transparent),
-    0 18px 50px -24px rgba(21, 14, 38, 0.35);
+    inset 0 0 0 1px var(--glass-hairline),
+    0 0 0 1px var(--glass-keyline),
+    0 2px 6px -2px rgba(28, 25, 20, 0.12),
+    0 16px 40px -20px rgba(28, 25, 20, 0.28);
 }
 
-/* ---- Animations off (Settings → Appearance) --------------------------------- */
-:root[data-motion='off'] {
-  --dur-fast: 0ms;
-  --dur-base: 0ms;
-  --dur-slow: 0ms;
-  --dur-grand: 0ms;
+/* ---- After the light block (later rule wins at equal specificity) ----------- */
+/* Solid glass (opacity >= 0.9, JS sets data-glass): no backdrop filter at all. */
+:root[data-glass='solid'] { --glass-filter: none; }
+
+/* The minimap overlay sits on the game: always the dark map-side values. */
+:root.minimap-root[data-theme] {
+  color-scheme: dark;
+  --tone: #fffaf2;
+  --text: #edebe7;
+  --text-dim: #aba7a2;
+  --border: color-mix(in srgb, #fffaf2 8%, transparent);
+  --border-strong: color-mix(in srgb, #fffaf2 13%, transparent);
+  --surface-2: #1a1816;
+  --danger: #ed6865;
+  --live: #5ed9e6;
 }
+
+/* ---- Reduced motion and "animations off": every duration token collapses ---- */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; --dur-grand: 0ms; --dur-exit: 0ms; --stagger: 0ms; }
+}
+:root[data-motion='off'] { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; --dur-grand: 0ms; --dur-exit: 0ms; --stagger: 0ms; }
+/* Toggled only from Settings, so the universal selector is acceptable here.
+   `animation: none`, not 0.01ms: nothing can stop on its first frame, and no
+   code listens for animationend. */
 :root[data-motion='off'] *,
 :root[data-motion='off'] *::before,
 :root[data-motion='off'] *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
+  animation: none !important;
   transition-duration: 0.01ms !important;
 }

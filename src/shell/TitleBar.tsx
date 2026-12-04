@@ -3,8 +3,9 @@
 // minimize / maximize / close buttons live here, in the app's own look.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowCircleUp, CircleNotch, CopySimple, Crosshair, Minus, Square, X } from '@phosphor-icons/react';
+import { ArrowCircleUp, CircleNotch, CopySimple, Minus, Square, X } from '@phosphor-icons/react';
 import LinkChip from '../link/LinkChip';
+import BrandMark from '../ui/BrandMark';
 
 const inTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -48,7 +49,7 @@ export default function TitleBar({ onOpenLink, update }: { onOpenLink?: () => vo
   return (
     <header className="titlebar" data-tauri-drag-region>
       <span className="titlebar__mark" data-tauri-drag-region>
-        <Crosshair weight="duotone" />
+        <BrandMark />
       </span>
       <span className="titlebar__name" data-tauri-drag-region>
         Tarkov MoA

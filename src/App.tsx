@@ -1023,17 +1023,16 @@ function App() {
     [questState],
   );
 
-  // How much of the map the floating spine + rail cover (padding 10 + spine 64 +
-  // gap 10, plus the rail and its gap). The docked layout puts them beside the
-  // map instead, so nothing is covered.
+  // How much of the map the floating slab covers: padding 10 + spine 56 (the
+  // rail tucks into the 10px gap, so it adds just its width) + 10, which puts
+  // the map docks 12px from the slab. The docked layout puts the chrome beside
+  // the map instead, so nothing is covered. Mirrors --spine-w in tokens.css.
+  const railOpen = !!railSection && !pageOpen && !compact.compact;
   const chromeWidth =
-    appearance.layout !== 'floating' || compact.compact
-      ? 0
-      : 10 + 64 + 10 + (railSection && !pageOpen ? railWidth.width + 10 : 0);
-
+    appearance.layout !== 'floating' || compact.compact ? 0 : 10 + 56 + (railOpen ? railWidth.width : 0) + 10;
 
   return (
-    <div className="app-container">
+    <div className="app-container" data-rail-side={settings.railSide}>
       <TitleBar
         update={update.label ? { label: update.label, updating: update.updating, onUpdate: () => void update.apply() } : null}
         onOpenLink={() => {
@@ -1047,7 +1046,7 @@ function App() {
       <Toast message={toast} onDismiss={dismissToast} />
       {priceScan.result && !onMarketTab && <PriceScanCard result={priceScan.result} onClose={priceScan.clear} uses={itemUses} />}
       <div
-        className={`shell shell--${settings.railSide}${compact.compact ? ' shell--compact' : ''}${pageOpen ? ' shell--page' : ''}`}
+        className={`shell shell--${settings.railSide}${compact.compact ? ' shell--compact' : ''}${pageOpen ? ' shell--page' : ''}${railOpen ? ' shell--rail-open' : ''}`}
         style={{ '--chrome-w': `${chromeWidth}px` } as CSSProperties}
       >
         {!compact.compact && (

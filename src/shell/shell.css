@@ -1,8 +1,10 @@
 /* ============================================================================
-   Operator Rail — the single-side control shell (FIELD GLASS).
+   Operator Rail: the single-side control shell (GRAPHITE, docs/DESIGN-DIRECTION.md §6-§7).
    .shell--left  : spine | panel | map      (default)
    .shell--right : map | panel | spine      (flex-direction: row-reverse)
    All chrome lives on ONE side so the app works on a secondary monitor.
+   Text sits on opaque surfaces: the spine is --bg, the rail and the pages are
+   --surface-panel. Glass is only for the few controls that float on the map.
    ========================================================================== */
 
 .shell {
@@ -14,92 +16,99 @@
 
 /* ------------------------------------------------------------------ spine -- */
 .spine {
-  flex: 0 0 64px;
+  flex: 0 0 var(--spine-w);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: var(--sp-2) 0;
-  background: var(--bg-sunken);
-  border-right: 1px solid var(--border);
+  gap: 4px;
+  padding: 8px 0;
+  background: var(--bg);
+  border-inline-end: 1px solid var(--border);
   z-index: var(--z-rail);
 }
-.shell--right .spine { border-right: none; border-left: 1px solid var(--border); }
+.shell--right .spine { border-inline-end: none; border-inline-start: 1px solid var(--border); }
 
 .spine__mark {
-  width: 44px;
-  height: 44px;
-  margin-bottom: var(--sp-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
-  font-size: 28px;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  font-size: 22px;
+  line-height: 0;
 }
 
 .spine__btn {
   position: relative;
-  width: 50px;
-  height: 50px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: none;
   border-radius: var(--r-md);
   background: transparent;
-  color: var(--text-faint);
-  font-size: 26px;
+  color: var(--text-dim);
+  font-size: 20px;
   line-height: 0;
   cursor: pointer;
   transition:
-    background var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
+    transform 100ms var(--ease-out);
 }
-.spine__btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
-.spine__btn:active:not(:disabled) { transform: scale(0.92); }
+.spine__btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.spine__btn:active:not(:disabled) { transform: scale(0.96); }
 .spine__btn:disabled { opacity: 0.35; cursor: not-allowed; }
-.spine__btn--active { color: var(--accent); background: var(--accent-soft); }
-/* active edge tick on the screen-edge side */
+.spine__btn--active { background: var(--selected); color: var(--text); }
+/* The lit indicator on the spine's outer edge (21st.dev Tubelight pattern). */
 .spine__btn--active::before {
   content: '';
   position: absolute;
-  left: -7px;
+  inset-inline-start: -8px;
   top: 12px;
-  bottom: 12px;
-  width: 2px;
-  border-radius: 1px;
+  width: 3px;
+  height: 16px;
+  border-radius: 0 2px 2px 0;
   background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+  animation: spine-lamp-in var(--dur-base) var(--ease-out) backwards;
 }
-.shell--right .spine__btn--active::before { left: auto; right: -7px; }
+.shell--right .spine__btn--active::before { border-radius: 2px 0 0 2px; }
+@keyframes spine-lamp-in { from { opacity: 0; transform: scaleY(0.4); } }
 
 .spine__badge {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 3px;
+  right: 3px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  border-radius: var(--r-pill);
-  background: var(--live);
-  color: var(--bg-sunken);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 2px var(--bg);
+  font-family: var(--font-ui);
+  font-size: var(--fs-nano);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
+.spine__badge--live { background: var(--live); color: var(--bg-sunken); }
 
 .spine__spacer { flex: 1; }
 .spine__rule {
-  width: 30px;
+  width: 24px;
   height: 1px;
-  margin: var(--sp-1) 0;
+  margin: 6px 0;
   background: var(--border);
 }
 
-/* update pill — brass, gently pulsing until clicked */
+/* Update available: a ring that breathes three times, then rests. */
 .spine__btn--update { color: var(--accent); }
 .spine__btn--update::after {
   content: '';
@@ -107,12 +116,12 @@
   inset: 4px;
   border-radius: var(--r-md);
   border: 1px solid var(--accent-glow);
-  animation: spine-pulse 2.2s var(--ease-in-out) infinite;
+  animation: spine-pulse 2.2s var(--ease-in-out) 3;
   pointer-events: none;
 }
 @keyframes spine-pulse {
-  0%, 100% { opacity: 0.15; }
-  50% { opacity: 0.85; }
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.8; }
 }
 
 /* ------------------------------------------------------------------ panel -- */
@@ -126,39 +135,39 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  background: var(--surface-1);
-  border-right: 1px solid var(--border);
-  animation: rail-panel-in-left var(--dur-slow) var(--ease-out);
+  background: var(--surface-panel);
+  border-inline-end: 1px solid var(--border);
+  animation: rail-panel-in-left var(--dur-slow) var(--ease-out) backwards;
 }
 .shell--right .rail-panel {
-  border-right: none;
-  border-left: 1px solid var(--border);
+  border-inline-end: none;
+  border-inline-start: 1px solid var(--border);
   animation-name: rail-panel-in-right;
 }
-@keyframes rail-panel-in-left { from { opacity: 0; transform: translateX(-10px); } }
-@keyframes rail-panel-in-right { from { opacity: 0; transform: translateX(10px); } }
+@keyframes rail-panel-in-left { from { opacity: 0; transform: translateX(-8px); } }
+@keyframes rail-panel-in-right { from { opacity: 0; transform: translateX(8px); } }
 
 .rail-panel__header {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4) var(--sp-2);
+  gap: 2px;
+  min-height: 48px;
+  padding: 12px 16px 8px;
 }
 .rail-panel__title {
   flex: 1;
   margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-display-sm);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-family: var(--font-ui);
+  font-size: var(--fs-heading);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--track-tight);
   color: var(--text);
 }
-/* Pinned map selector — the top-level choice, sits above the section title and
-   is separated from it by a full-width divider line. */
+/* The pinned map selector: the top-level choice, above the section title. */
 .rail-panel__map {
-  padding: var(--sp-3) var(--sp-4);
-  border-bottom: 1px solid var(--border-strong);
+  padding: 12px 12px 12px;
+  border-bottom: 1px solid var(--border);
 }
 
 .rail-panel__body {
@@ -168,35 +177,40 @@
   /* Long single words (Russian quest names, item names) break instead of
      pushing past the panel edge when the panel is dragged narrow. */
   overflow-wrap: break-word;
-  padding: 0 var(--sp-4) var(--sp-4);
+  padding: 8px 8px 16px;
+  mask-image: linear-gradient(#000 calc(100% - 16px), transparent);
 }
+.rail-panel__body > * { margin-inline: 8px; }
 .rail-panel__footer {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4);
+  min-height: 36px;
+  padding: 0 16px;
   border-top: 1px solid var(--border);
   font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
-.rail-panel__footer .mono { font-family: var(--font-mono); }
 .rail-panel__footer-spacer { flex: 1; }
 .rail-panel__version {
-  background: var(--bg-sunken);
-  border: 1px solid var(--border);
+  height: 20px;
+  padding: 0 8px;
+  border: none;
   border-radius: var(--r-sm);
-  padding: 2px 9px;
-  font-size: var(--fs-micro);
-  color: var(--text-faint);
+  background: var(--hover);
+  font-family: var(--font-mono);
+  font-size: var(--fs-nano);
+  font-weight: 500;
+  color: var(--text-dim);
   cursor: pointer;
-  transition: color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
-.rail-panel__version:hover { color: var(--accent); border-color: var(--border-strong); }
+.rail-panel__version:hover { color: var(--text); background: var(--pressed); }
 
 /* --------------------------------------------------------------- resizer -- */
-/* Sits on the panel's map-facing edge, straddling the border. Invisible until
-   hovered/focused, then a brass line marks the grab zone. */
+/* An 8px hit zone on the panel's map-facing edge with a 1px line: clear at
+   rest, a hairline on hover, the accent while dragging. */
 .rail-resizer {
   position: absolute;
   top: 0;
@@ -214,12 +228,12 @@
   top: 0;
   bottom: 0;
   left: 3px;
-  width: 2px;
+  width: 1px;
   background: transparent;
-  transition: background var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 .rail-resizer:hover::after,
-.rail-resizer:focus-visible::after,
+.rail-resizer:focus-visible::after { background: var(--border-hover); }
 .is-resizing-rail .rail-resizer::after { background: var(--accent); }
 .rail-resizer:focus-visible { outline: none; }
 
@@ -228,33 +242,64 @@
 .is-resizing-rail { cursor: col-resize; user-select: none; }
 .is-resizing-rail .map-stage { pointer-events: none; }
 
-/* Narrow panel: tighten the gutters so content keeps its room. */
+/* Narrow panel: tighter gutters so the content keeps its room. */
 @container rail (max-width: 280px) {
-  .rail-panel__map { padding: var(--sp-2) var(--sp-3); }
-  .rail-panel__header { padding: var(--sp-2) var(--sp-3) var(--sp-2); }
-  .rail-panel__body { padding: 0 var(--sp-3) var(--sp-3); }
-  .rail-panel__footer { padding: var(--sp-2) var(--sp-3); flex-wrap: wrap; row-gap: 2px; }
+  .rail-panel__map { padding: 8px 8px 12px; }
+  .rail-panel__header { padding: 8px 12px 8px; }
+  .rail-panel__body { padding: 8px 4px 12px; }
+  .rail-panel__footer { padding: 0 12px; flex-wrap: wrap; row-gap: 2px; }
 }
 
-/* Floor switcher + zoom/tools docks cluster on the rail side. */
+/* Floor switcher and the zoom/tools docks cluster on the rail side. */
 .shell--left .floor-switcher { left: 12px; right: auto; }
 .shell--left .tc-zoom-dock { left: 12px; right: auto; }
 .shell--left .tc-tools-dock { left: 12px; right: auto; }
 
+/* Compact mode: the map only; the exit sits in the corner opposite the floor
+   switcher (which owns the rail-side top corner). */
+.shell--compact .rail-panel { display: none; }
+.compact-exit {
+  position: absolute;
+  top: var(--sp-2);
+  z-index: var(--z-map-ui);
+  border-radius: var(--r-sm);
+  box-shadow: var(--glass-shadow);
+}
+.compact-exit .ui-iconbtn { background: var(--glass-bg-strong); }
+.shell--left .compact-exit { right: var(--sp-2); }
+.shell--right .compact-exit { left: var(--sp-2); }
+
+/* Hotkeys (Settings > Atalhos). Here, not in the lazy planner.css, so the
+   list is styled before the Planner has ever been opened. */
+.hotkey-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hotkey-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--h-row);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-caption);
+}
+.hotkey-list li:last-child { border-bottom: none; }
+.hotkey-list .hotkey-actions { display: inline-flex; gap: var(--sp-1); align-items: center; }
+
 /* ------------------------------------------------------------------- map -- */
+/* The map stays dark in both themes. */
 .map-stage {
   flex: 1;
   min-width: 0;
   position: relative;
-  background: var(--bg-sunken);
+  background: var(--map-bg);
 }
 .map-stage .leaflet-container {
   height: 100%;
   width: 100%;
-  background: var(--bg-sunken);
+  background: var(--map-bg);
 }
 
-/* error + warning banners float over the map, rail-side aligned */
+/* Error and warning banners float over the map, on the rail side. */
 .shell-error,
 .shell-warn {
   position: absolute;
@@ -262,53 +307,51 @@
   left: var(--sp-3);
   right: var(--sp-3);
   z-index: var(--z-map-ui);
-  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 10px 14px;
-  border-radius: var(--r-md);
-  font-size: var(--fs-body);
-  backdrop-filter: blur(4px);
+  border-radius: var(--r-lg);
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--elev-2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-snug);
+  color: var(--text);
 }
-
-.shell-error {
-  background: var(--danger-soft);
-  border: 1px solid var(--danger);
-}
-
+.shell-error { box-shadow: inset 3px 0 0 var(--danger), var(--elev-2); }
 /* Degraded, not broken: the app is usable on cached data. Amber, not red. */
-.shell-warn {
-  background: var(--warn-soft);
-  border: 1px solid var(--warn);
-}
+.shell-warn { box-shadow: inset 3px 0 0 var(--warn), var(--elev-2); }
 
-@media (prefers-reduced-motion: reduce) {
-  .spine__btn--update::after { animation: none; }
-}
-
-/* ============================================================================
-   Glass surfaces — every docked and floating chrome surface uses the material
-   from tokens.css (Settings → Appearance tunes it).
-   ========================================================================== */
-.spine,
-.rail-panel,
-.floor-switcher,
+/* ---------------------------------------------- glass: map controls only -- */
+/* Icon-only docks: dock glass. Text over the map: card glass. */
 .tc-zoom-dock,
-.tc-tools-dock,
-.map-picker__menu {
+.tc-tools-dock {
   background: var(--glass-bg);
   backdrop-filter: var(--glass-filter);
   -webkit-backdrop-filter: var(--glass-filter);
-}
-.floor-switcher,
-.tc-zoom-dock,
-.tc-tools-dock {
   border: none;
   box-shadow: var(--glass-shadow);
 }
+.floor-switcher {
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-filter);
+  -webkit-backdrop-filter: var(--glass-filter);
+  border: none;
+  box-shadow: var(--glass-shadow);
+}
+/* The map picker's list is an opaque overlay (menus never sit on glass). */
+.map-picker__menu {
+  background: var(--surface-overlay);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--elev-2);
+}
 
 /* ============================================================================
-   Floating layout (default): the map fills the window and the spine and rail
-   float over it as glass panels. --chrome-w (set on .shell from App.tsx) is
-   how much of the map they cover, so the on-map docks move clear of them.
+   Floating layout (default): the map fills the window; the spine and the rail
+   join into one opaque slab over it, 10px from the window edge. --chrome-w
+   (set on .shell from App.tsx) is how much of the map the slab covers, so the
+   on-map docks move clear of it.
    ========================================================================== */
 :root[data-layout='floating'] .shell {
   position: relative;
@@ -326,21 +369,28 @@
   position: relative;
   z-index: var(--z-rail);
   border: none;
-  border-radius: var(--r-xl);
-  box-shadow: var(--glass-shadow);
+  box-shadow: var(--glass-shadow), var(--elev-3);
 }
-:root[data-layout='floating'] .rail-panel { overflow: visible; }
+:root[data-layout='floating'] .spine { border-radius: var(--r-xl); }
+:root[data-layout='floating'] .rail-panel {
+  overflow: visible;
+  border-radius: 0 var(--r-xl) var(--r-xl) 0;
+  /* Spine and rail read as one slab: the rail tucks under the 10px gap. */
+  margin-inline-start: -10px;
+  box-shadow: var(--glass-shadow), var(--elev-3), inset 1px 0 0 var(--border);
+}
+:root[data-layout='floating'] .shell--right .rail-panel {
+  border-radius: var(--r-xl) 0 0 var(--r-xl);
+  margin-inline-start: 0;
+  margin-inline-end: -10px;
+  box-shadow: var(--glass-shadow), var(--elev-3), inset -1px 0 0 var(--border);
+}
+/* While the rail is open the spine's map-side corners go square. */
+:root[data-layout='floating'] .shell--rail-open .spine { border-radius: var(--r-xl) 0 0 var(--r-xl); }
+:root[data-layout='floating'] .shell--right.shell--rail-open .spine { border-radius: 0 var(--r-xl) var(--r-xl) 0; }
 :root[data-layout='floating'] .rail-panel > :first-child { border-top-left-radius: inherit; border-top-right-radius: inherit; }
-:root[data-layout='floating'] .spine { animation: glass-in var(--dur-grand) var(--ease-out) both; }
-:root[data-layout='floating'] .rail-panel { animation: glass-in var(--dur-grand) var(--ease-out) 60ms both; }
-:root[data-layout='floating'] .spine__btn--active::before { display: none; }
-:root[data-layout='floating'] .rail-resizer { right: -9px; }
-:root[data-layout='floating'] .shell--right .rail-resizer { right: auto; left: -9px; }
-
-@keyframes glass-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.985); filter: blur(4px); }
-  to { opacity: 1; transform: none; filter: none; }
-}
+:root[data-layout='floating'] .rail-resizer { right: -5px; }
+:root[data-layout='floating'] .shell--right .rail-resizer { right: auto; left: -5px; }
 
 /* On-map docks and banners clear the floating chrome on the rail side. */
 :root[data-layout='floating'] .shell--left .floor-switcher,
@@ -358,80 +408,88 @@
 :root[data-layout='floating'] .shell--right .map-empty,
 :root[data-layout='floating'] .shell--right .map-placeholder { padding-right: var(--chrome-w, 0px); }
 
-/* Map art brightness (Settings → Appearance), so bright maps sit back behind the glass. */
+/* Map art brightness (Settings > Appearance): bright maps sit back. */
 .map-stage .leaflet-overlay-pane > img,
 .map-stage .leaflet-overlay-pane > svg.leaflet-image-layer,
 .map-stage .leaflet-tile-pane {
   filter: brightness(var(--map-brightness, 1));
 }
 
-/* "In raid" pill under the map picker: the map and the side (PMC / Scav)
-   the app has worked out for the raid in progress. */
+/* ------------------------------------------------------------- raid pill -- */
+/* "In raid" under the map picker: the map and the side the app worked out. */
 .raid-pill {
   margin-top: var(--sp-2);
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  min-height: 28px;
+  padding: 0 10px;
   border-radius: var(--r-pill);
   background: var(--live-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--live) 24%, transparent);
   color: var(--text);
   font-size: var(--fs-caption);
-  font-weight: 600;
+  font-weight: 500;
 }
 .raid-pill__dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--live);
   flex: none;
-  animation: floor-live-breathe 2s var(--ease-in-out) infinite;
+  animation: raid-pill-pulse 2s var(--ease-in-out) 3;
 }
+@keyframes raid-pill-pulse { 50% { opacity: 0.35; transform: scale(0.8); } }
 .raid-pill__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.raid-pill__clock { flex: none; font-size: var(--fs-caption); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 .raid-pill__side {
   flex: none;
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: none;
   border-radius: var(--r-pill);
-  font-size: var(--fs-micro);
-  letter-spacing: var(--track-label);
+  font-size: var(--fs-nano);
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  background: var(--surface-3);
+  background: var(--hover);
   color: var(--text-dim);
 }
-.raid-pill--scav .raid-pill__side { background: var(--warn-soft); color: var(--warn); }
+.raid-pill--scav .raid-pill__side { background: var(--scav-soft); color: var(--scav); }
 .raid-pill--pmc .raid-pill__side { background: var(--info-soft); color: var(--info); }
-.raid-pill__side--btn { border: none; cursor: pointer; font-weight: 700; }
-.raid-pill__side--btn:hover { filter: brightness(1.25); }
+.raid-pill__side--btn { cursor: pointer; }
+.raid-pill__side--btn:hover { box-shadow: inset 0 0 0 1px currentColor; }
 
 /* ============================================================================
    Title bar (TitleBar.tsx): the Windows frame is off, the app draws its own.
+   Opaque: its backdrop never changes, so there is nothing to blur.
    ========================================================================== */
 .titlebar {
-  flex: 0 0 34px;
+  flex: 0 0 var(--h-titlebar);
   display: flex;
   align-items: center;
   gap: 8px;
   padding-left: 12px;
-  background: var(--glass-bg-strong);
-  backdrop-filter: var(--glass-filter);
-  -webkit-backdrop-filter: var(--glass-filter);
-  border-bottom: 1px solid var(--glass-hairline);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
   user-select: none;
-  z-index: var(--z-toast);
+  z-index: var(--z-titlebar);
 }
-.titlebar__mark { display: grid; place-items: center; color: var(--accent); font-size: 18px; }
+.titlebar__mark { display: grid; place-items: center; color: var(--text-dim); font-size: 16px; line-height: 0; }
 .titlebar__name {
-  font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-nano);
+  font-weight: 600;
+  letter-spacing: var(--track-wide);
   text-transform: uppercase;
   color: var(--text-dim);
 }
 .titlebar__spacer { flex: 1; align-self: stretch; }
 .titlebar__btn {
   width: 46px;
-  height: 34px;
+  height: var(--h-titlebar);
   display: grid;
   place-items: center;
   padding: 0;
@@ -439,52 +497,66 @@
   border-radius: 0;
   background: transparent;
   color: var(--text-dim);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 0;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
-.titlebar__btn:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
-.titlebar__btn--close:hover:not(:disabled) { background: #d83b3b; color: #fff; }
-/* A new version: loud, right before the window buttons. */
+.titlebar__btn:hover:not(:disabled) { background: var(--selected); color: var(--text); }
+.titlebar__btn:active:not(:disabled) { background: var(--hover); }
+.titlebar__btn--close:hover:not(:disabled) { background: var(--close-hover); color: #fff; }
+.titlebar__btn--close:active:not(:disabled) { background: color-mix(in srgb, #c42b1c 85%, black); color: #fff; }
+/* A new version: the accent pill right before the window buttons. Its ring
+   breathes three times (transform and opacity only), then rests. */
 .titlebar__update {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
+  height: 24px;
   margin-right: 4px;
-  padding: 0 12px 0 9px;
-  border: 1px solid #ffe066;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #ffd23f, #ff8a1f);
-  color: #1a1206;
-  font-size: 12.5px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+  padding: 0 10px 0 8px;
+  border: none;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: var(--fs-micro);
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 0 0 0 rgba(255, 190, 40, 0.7);
-  animation: titlebar-update-pulse 1.6s ease-out infinite;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
-.titlebar__update svg { font-size: 17px; }
-.titlebar__update:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
-.titlebar__update.is-busy { animation: none; opacity: 0.85; cursor: progress; }
+.titlebar__update svg { font-size: 14px; }
+.titlebar__update::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px var(--accent);
+  pointer-events: none;
+  animation: titlebar-update-ring 1.6s var(--ease-out) 3;
+}
+@keyframes titlebar-update-ring {
+  from { opacity: 0.9; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.35, 1.6); }
+}
+.titlebar__update:hover:not(:disabled) { background: var(--accent-hover); }
+.titlebar__update.is-busy { opacity: 0.7; cursor: progress; }
+.titlebar__update.is-busy::after { animation: none; opacity: 0; }
 .titlebar__spin { animation: titlebar-spin 0.9s linear infinite; }
-@keyframes titlebar-update-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(255, 190, 40, 0.75); }
-  70% { box-shadow: 0 0 0 10px rgba(255, 190, 40, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(255, 190, 40, 0); }
-}
 @keyframes titlebar-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .titlebar__update { animation: none; }
-}
-.raid-pill__clock { flex: none; font-size: var(--fs-caption); color: var(--text); }
 
 /* ============================================================================
-   Pages (planner, weapon bench, ammo): a spine tab that takes the map's place
-   next to the spine, instead of a window over everything. The spine stays, so
-   another tab is one click away.
+   Pages (planner, quest items, weapon bench, ammo): data screens that take
+   the map's place next to the spine. Opaque in every layout and glass preset;
+   the map is hidden behind them, so nothing is painted or blurred back there.
    ========================================================================== */
 .shell--page { position: relative; }
+.shell--page .map-stage {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 .page-view {
   flex: 1 1 auto;
   min-width: 0;
@@ -493,27 +565,17 @@
   z-index: var(--z-rail);
   display: flex;
   flex-direction: column;
-  background: var(--surface-1);
+  background: var(--surface-panel);
   color: var(--text);
   overflow: hidden;
-  animation: page-view-in var(--dur-slow) var(--ease-out) both;
+  animation: page-view-in var(--dur-base) var(--ease-out) backwards;
 }
-@keyframes page-view-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes page-view-in { from { opacity: 0; transform: translateY(4px); } }
 :root[data-layout='floating'] .page-view {
   border-radius: var(--r-xl);
-  background: var(--glass-bg-strong);
-  backdrop-filter: var(--glass-filter);
-  -webkit-backdrop-filter: var(--glass-filter);
   box-shadow: var(--glass-shadow), var(--elev-3);
 }
-/* Docked: the map is not beside a page, it waits behind it. */
-:root:not([data-layout='floating']) .shell--page .map-stage {
-  position: absolute;
-  inset: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-/* The bench and the ammo table fill the page instead of floating over the app. */
+/* The bench and the ammo table fill the page and inherit its surface. */
 .page-view > .gs {
   position: relative;
   inset: auto;
@@ -533,17 +595,20 @@
 .page-view__head {
   display: flex;
   align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-3) var(--sp-4);
+  gap: 16px;
+  min-height: 56px;
+  padding: 12px 24px;
   border-bottom: 1px solid var(--border);
 }
 .page-view__head h2 {
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--fs-display-sm);
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--track-title);
 }
-.page-view__map { flex: 0 1 320px; min-width: 0; margin-left: auto; }
+.page-view__map { flex: 0 1 280px; min-width: 0; margin-left: auto; }
 .page-view__body {
   flex: 1;
   min-height: 0;
@@ -551,6 +616,13 @@
   overflow-wrap: break-word;
   /* The planner's parts size themselves to this box, as in the side panel. */
   container: rail / inline-size;
-  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  padding: var(--pad-page);
 }
-.page-view__body > * { max-width: 1180px; margin-inline: auto; }
+.page-view__body > * { max-width: 1120px; margin-inline: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spine__btn--update::after,
+  .spine__btn--active::before,
+  .titlebar__update::after,
+  .raid-pill__dot { animation: none; }
+}

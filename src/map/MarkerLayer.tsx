@@ -10,6 +10,7 @@ import {
 } from "./floorClassify";
 import { ALL_FLOORS } from "./FloorSwitcher";
 import { MARKER_COLORS, QUEST_GLYPH_SVG } from "../poi/registry";
+import { TOKEN_HEX } from "../ui/tokens";
 
 interface MarkerLayerProps {
   mapId: string;
@@ -73,7 +74,7 @@ function getIcon(name: string | null, upcoming: boolean): L.DivIcon {
     className: upcoming ? "tc-marker tc-quest-upcoming" : "tc-marker",
     iconSize: [QUEST_GLYPH_SIZE, QUEST_GLYPH_SIZE],
     iconAnchor: [QUEST_GLYPH_SIZE / 2, QUEST_GLYPH_SIZE / 2],
-    html: `<div class="tc-poi-glyph" style="color:${upcoming ? "#9fb7cf" : MARKER_COLORS.Y}">${QUEST_GLYPH_SVG}</div>${label}`,
+    html: `<div class="tc-poi-glyph" style="color:${upcoming ? TOKEN_HEX.mkUpcoming : MARKER_COLORS.Y}">${QUEST_GLYPH_SVG}</div>${label}`,
   });
   iconCache.set(key, icon);
   return icon;

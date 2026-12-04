@@ -1,4 +1,4 @@
-/* Base styles. All variables live in src/ui/tokens.css (THERMAL). */
+/* Base styles. All variables live in src/ui/tokens.css (GRAPHITE). */
 
 /* Padding and borders count INSIDE declared widths — without this, every
    `width: 100%` input overflows its container by its own padding. */
@@ -7,9 +7,12 @@
 :root {
   font-family: var(--font-ui);
   font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  letter-spacing: var(--track-body);
   color-scheme: dark;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 html, body, #root {
@@ -30,27 +33,35 @@ body {
   flex-direction: column;
 }
 
-/* Machined scrollbars — slim, matte, no arrows. */
+/* Numbers that update or line up keep their width. Real codes use --font-mono. */
+.mono { font-variant-numeric: tabular-nums; }
+
+/* Scrollbars: 10px, a ~4px pill thumb, no track. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-color: color-mix(in srgb, var(--tone) 16%, transparent) transparent;
 }
-*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
   border-radius: var(--r-pill);
-  border: 2px solid transparent;
+  border: 3px solid transparent;
   background-clip: content-box;
 }
-*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--tone) 26%, transparent); }
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner { background: transparent; }
 
 ::selection {
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
   color: var(--text);
 }
 
-/* Focus glows in the accent, always visible for keyboard users, never for mouse. */
+/* Focus: a 2px ring in the accent, for keyboard users only. Containers that
+   get the focus from code (dialogs, tabindex -1) never show it. */
 :focus-visible {
-  outline: 2px solid var(--accent-glow);
-  outline-offset: 1px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
+[tabindex='-1']:focus,
+[tabindex='-1']:focus-visible { outline: none; }

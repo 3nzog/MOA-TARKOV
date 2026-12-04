@@ -58,10 +58,12 @@ export interface Appearance {
   mapStyle: 'vector' | 'relief';
 }
 
+// The first one is the default: brass, the GRAPHITE design's accent
+// (docs/DESIGN-DIRECTION.md). Heat, the THERMAL default, stays one click away.
 export const ACCENTS: { id: string; hex: string }[] = [
+  { id: 'brass', hex: '#c9a86a' },
   { id: 'heat', hex: '#ff7a2f' },
   { id: 'mint', hex: '#7fd6ac' },
-  { id: 'brass', hex: '#c9a86a' },
   { id: 'ice', hex: '#7cb8f2' },
   { id: 'violet', hex: '#a593ec' },
   { id: 'rose', hex: '#e58fb0' },
@@ -160,16 +162,40 @@ export function migrateToThermal(a: Appearance, migrated: boolean): Appearance {
   return !migrated && a.accent === OLD_DEFAULT_ACCENT ? { ...a, accent: DEFAULT_APPEARANCE.accent } : a;
 }
 
+/** Set once the saved look has been moved to the GRAPHITE design. */
+export const GRAPHITE_LOOK_KEY = 'tc_look_graphite';
+/** The THERMAL default accent: a save still on it moves to brass. */
+const THERMAL_DEFAULT_ACCENT = '#ff7a2f';
+
+/**
+ * GRAPHITE made brass the default accent. A save still on the THERMAL default
+ * (never picked by hand, most likely) moves to it, once; any other choice is kept.
+ */
+export function migrateToGraphite(a: Appearance, migrated: boolean): Appearance {
+  return !migrated && a.accent === THERMAL_DEFAULT_ACCENT ? { ...a, accent: DEFAULT_APPEARANCE.accent } : a;
+}
+
 export function loadAppearance(): Appearance {
   try {
     const v = localStorage.getItem(APPEARANCE_KEY);
-    const a = normalizeAppearance(v ? JSON.parse(v) : null);
-    if (localStorage.getItem(THERMAL_LOOK_KEY) === '1') return a;
-    // Once: the moved look is saved right away (the app reads the appearance more than once).
-    const moved = migrateToThermal(a, false);
-    if (v && moved !== a) localStorage.setItem(APPEARANCE_KEY, JSON.stringify(moved));
-    localStorage.setItem(THERMAL_LOOK_KEY, '1');
-    return moved;
+    let a = normalizeAppearance(v ? JSON.parse(v) : null);
+    let moved = false;
+    // Each move runs once; the moved look is saved right away (the app reads
+    // the appearance more than once).
+    for (const [key, migrate] of [
+      [THERMAL_LOOK_KEY, migrateToThermal],
+      [GRAPHITE_LOOK_KEY, migrateToGraphite],
+    ] as const) {
+      if (localStorage.getItem(key) === '1') continue;
+      const next = migrate(a, false);
+      if (next !== a) {
+        a = next;
+        moved = true;
+      }
+      localStorage.setItem(key, '1');
+    }
+    if (v && moved) localStorage.setItem(APPEARANCE_KEY, JSON.stringify(a));
+    return a;
   } catch {
     return DEFAULT_APPEARANCE;
   }
@@ -193,9 +219,33 @@ export function luminance(color: string): number {
   return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
 }
 
-/** Text colour that reads on a filled accent: near-black on light accents, white on dark. */
+/** WCAG contrast ratio of two #rrggbb colours (1 to 21). */
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const INK_DARK = '#10140f';
+const INK_LIGHT = '#ffffff';
+
+/** Text colour that reads on a filled accent: whichever of near-black and white contrasts more. */
 export function inkFor(color: string): string {
-  return luminance(color) > 0.35 ? '#10140f' : '#ffffff';
+  return contrast(color, INK_DARK) >= contrast(color, INK_LIGHT) ? INK_DARK : INK_LIGHT;
+}
+
+/**
+ * The accent as the light theme shows it: near-white accents become graphite
+ * ink; any other is darkened from 60% (2% steps) until it reaches 4.5:1 on
+ * white and on the light canvas, and so does its ink on it.
+ */
+export function accentLight(color: string): string {
+  if (luminance(color) > 0.6) return '#1c1b19';
+  for (let keep = 0.6; keep > 0.2; keep -= 0.02) {
+    const c = darken(color, keep);
+    const ink = inkFor(c);
+    if (contrast(c, '#ffffff') >= 4.5 && contrast(c, '#f4f2ef') >= 4.5 && contrast(c, ink) >= 4.5) return c;
+  }
+  return darken(color, 0.2);
 }
 
 /** Mix a #rrggbb colour with black (keep = share of the colour kept), like CSS color-mix. */
@@ -211,8 +261,11 @@ const DENSITY: Record<Density, number> = { compact: 0.8, normal: 1, roomy: 1.18 
 export function applyAppearance(a: Appearance, root: HTMLElement = document.documentElement): void {
   const s = root.style;
   s.setProperty('--accent-base', a.accent);
-  // tokens.css darkens the accent in the light theme; pick the ink for what is shown.
-  s.setProperty('--accent-ink', inkFor(a.theme === 'light' ? darken(a.accent, 0.68) : a.accent));
+  // The light theme shows a darker accent (tokens.css reads --accent-light);
+  // the ink is picked for the colour actually shown.
+  const light = accentLight(a.accent);
+  s.setProperty('--accent-light', light);
+  s.setProperty('--accent-ink', inkFor(a.theme === 'light' ? light : a.accent));
   s.setProperty('--glass-blur', `${a.glass.blur}px`);
   s.setProperty('--glass-opacity', String(a.glass.opacity));
   s.setProperty('--glass-sat', String(a.glass.saturation));
@@ -228,4 +281,6 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   root.dataset.layout = a.layout;
   root.dataset.motion = a.animations ? 'on' : 'off';
   root.dataset.cone = a.viewCone ? 'on' : 'off';
+  // Nearly opaque glass draws no backdrop blur at all (tokens.css).
+  root.dataset.glass = a.glass.opacity >= 0.9 ? 'solid' : 'glass';
 }

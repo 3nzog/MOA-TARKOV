@@ -1,13 +1,14 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/inter/index.css'
+// Inter with its optical-size axis: 20px and up draw with Inter Display forms.
+import '@fontsource-variable/inter/opsz.css'
 import '@fontsource-variable/jetbrains-mono/index.css'
-import '@fontsource/barlow-condensed/600.css'
-import '@fontsource/barlow-condensed/700.css'
-import '@fontsource/big-shoulders-stencil-display/600'
+// The stencil is the wordmark only (opening, onboarding welcome).
 import '@fontsource/big-shoulders-stencil-display/800'
 import './ui/tokens.css'
 import './index.css'
+// Loop caps and the cheap pause while the game has the focus (every window).
+import './ui/perf.css'
 import './squad/squad.css'
 import { setupI18n } from './i18n'
 import Root from './Root'

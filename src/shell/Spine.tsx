@@ -3,9 +3,9 @@
 // adjacent panel; tool + utility buttons act directly. See shell.css.
 
 import { useTranslation } from 'react-i18next';
+import BrandMark from '../ui/BrandMark';
 import type { ReactNode } from 'react';
 import {
-  Crosshair,
   Scroll,
   Binoculars,
   UsersThree,
@@ -121,7 +121,7 @@ export default function Spine({
   return (
     <nav className="spine" aria-label={t('rail.mainControls')}>
       <div className="spine__mark" title="Tarkov MoA">
-        <Crosshair weight="duotone" />
+        <BrandMark />
       </div>
 
       {section(
