@@ -1,49 +1,151 @@
-/* Opening animation overlay (GlassIntro.tsx). */
-.glass-intro {
+/* src/intro/intro.css: the "Lock-on" opening (src/intro/Intro.tsx). */
+.intro {
   position: fixed;
   inset: 0;
-  z-index: 3000;
-  cursor: pointer;
-  transition: opacity 460ms var(--ease-out), filter 460ms var(--ease-out);
+  z-index: var(--z-intro);
+  contain: strict;
+  --intro-grid: color-mix(in srgb, var(--tone) 7%, transparent);
+  --intro-hair: color-mix(in srgb, var(--tone) 22%, transparent);
+  --intro-lock: var(--text-dim);
 }
-.glass-intro__stage { position: absolute; inset: 0; }
-.glass-intro--out { opacity: 0; filter: blur(8px); pointer-events: none; }
+.intro > * { position: absolute; pointer-events: none; }
 
-.glass-intro__title {
-  position: absolute;
+/* The veil is the window's own background colour: the first frame changes nothing. */
+.intro__veil { inset: 0; background: var(--bg); }
+
+/* A map grid, vignetted into the veil (painted once, no mask). */
+.intro__grid {
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(closest-side, transparent 35%, var(--bg) 100%),
+    linear-gradient(90deg, var(--intro-grid) 1px, transparent 1px) 50% 50% / 64px 64px,
+    linear-gradient(var(--intro-grid) 1px, transparent 1px) 50% 50% / 64px 64px;
+}
+
+/* Reticle hairlines through the centre. */
+.intro__h {
   left: 0;
   right: 0;
-  top: calc(50% + min(120px, 18vmin));
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
+  top: calc(50% - 0.5px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--intro-hair) 30%, var(--intro-hair) 70%, transparent);
+  transform: scaleX(0);
 }
-.glass-intro__name {
-  font-family: var(--font-display);
-  font-size: calc(30px * var(--font-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.18em;
+.intro__v {
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  background: linear-gradient(transparent, var(--intro-hair) 30%, var(--intro-hair) 70%, transparent);
+  transform: scaleY(0);
+}
+
+/* Lock-on brackets: four 14px corners drawn by one element. */
+.intro__lock {
+  left: calc(50% - 66px);
+  top: calc(50% - 66px);
+  width: 132px;
+  height: 132px;
+  opacity: 0;
+  transform: scale(1.6);
+  background:
+    linear-gradient(var(--intro-lock), var(--intro-lock)) 0 0 / 14px 2px no-repeat,
+    linear-gradient(var(--intro-lock), var(--intro-lock)) 0 0 / 2px 14px no-repeat,
+    linear-gradient(var(--intro-lock), var(--intro-lock)) 100% 0 / 14px 2px no-repeat,
+    linear-gradient(var(--intro-lock), var(--intro-lock)) 100% 0 / 2px 14px no-repeat,
+    linear-gradient(var(--intro-lock), var(--intro-lock)) 0 100% / 14px 2px no-repeat,
+    linear-gradient(var(--intro-lock), var(--intro-lock)) 0 100% / 2px 14px no-repeat,
+    linear-gradient(var(--intro-lock), var(--intro-lock)) 100% 100% / 14px 2px no-repeat,
+    linear-gradient(var(--intro-lock), var(--intro-lock)) 100% 100% / 2px 14px no-repeat;
+}
+
+/* One brass ping, the LIVE signal's shape. */
+.intro__ping {
+  left: calc(50% - 44px);
+  top: calc(50% - 44px);
+  width: 88px;
+  height: 88px;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.2);
+}
+
+/* The flight to the spine: X and Y on two wrappers (different curves = a short arc). */
+.intro__fly-x,
+.intro__fly-y { left: 50%; top: 50%; width: 0; height: 0; }
+.intro__fly-y { position: absolute; left: 0; top: 0; }
+
+/* The mark: <BrandMark size={88} dot={false} /> plus an HTML dot (composited). */
+.intro__mark {
+  position: absolute;
+  left: -44px;
+  top: -44px;
+  width: 88px;
+  height: 88px;
+  color: var(--text);
+  opacity: 0;
+  transform: scale(0.86);
+}
+.intro__mark svg { display: block; width: 100%; height: 100%; }
+.intro__dot {
+  position: absolute;
+  left: calc(50% - 6.875px);
+  top: calc(50% - 6.875px);
+  width: 13.75px;           /* 88 x 40/256: the BrandMark dot at this size */
+  height: 13.75px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: scale(0);
+}
+
+/* The wordmark (Latin only; hidden when the stencil is not loaded in time). */
+.intro__word {
+  left: 0;
+  right: 0;
+  top: calc(50% + 76px);
+  text-align: center;
+  font: 800 44px/1 var(--font-brand);
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text);
   opacity: 0;
   transform: translateY(8px);
-  filter: blur(6px);
-  transition: opacity 520ms var(--ease-out), transform 520ms var(--ease-out), filter 520ms var(--ease-out);
 }
-.glass-intro--title .glass-intro__name,
-.glass-intro--out .glass-intro__name { opacity: 1; transform: none; filter: none; }
+.intro--no-word .intro__word { display: none; }
 
-.glass-intro__fallback {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: min(140px, 22vmin);
-  height: min(140px, 22vmin);
-  transform: translate(-50%, -50%);
-  animation: glass-intro-fallback 900ms var(--ease-out) both;
-}
-.glass-intro__fallback svg { width: 100%; height: 100%; display: block; }
-@keyframes glass-intro-fallback {
-  from { opacity: 0; transform: translate(-50%, -50%) scale(1.6); filter: blur(10px); }
-  to { opacity: 1; transform: translate(-50%, -50%) scale(1); filter: none; }
-}
+/* ---- Play: a fixed timeline, milliseconds from the moment .intro--play is set ---- */
+.intro--play .intro__grid { animation: intro-grid 400ms var(--ease-out) forwards, intro-out 220ms var(--ease-in) 1520ms forwards; }
+.intro--play .intro__h,
+.intro--play .intro__v { animation: intro-settle 500ms var(--ease-out) 120ms forwards, intro-out 220ms var(--ease-in) 1520ms forwards; }
+.intro--play .intro__lock { animation: intro-lock 400ms var(--ease-out) 380ms forwards, intro-out 220ms var(--ease-in) 1520ms forwards; }
+.intro--play .intro__mark { animation: intro-lock 400ms var(--ease-out) 560ms forwards; }
+.intro--play .intro__dot { animation: intro-settle 160ms var(--ease-pop) 760ms forwards; }
+.intro--play .intro__ping { animation: intro-ping 720ms var(--ease-out) 780ms forwards; }
+.intro--play .intro__word { animation: intro-lock 400ms var(--ease-out) 900ms forwards, intro-out 220ms var(--ease-in) 1520ms forwards; }
+.intro--play .intro__veil { animation: intro-out 360ms var(--ease-in-out) 1700ms forwards; }
+/* The flight itself (1540-2060 ms) is one Web Animation per wrapper, created by
+   Intro.tsx right after the first frame with measured pixels and a computed delay. */
+
+@keyframes intro-grid { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+@keyframes intro-settle { to { transform: none; } }
+@keyframes intro-lock { to { opacity: 1; transform: none; } }
+@keyframes intro-ping { from { opacity: 0.7; transform: scale(0.2); } to { opacity: 0; transform: scale(2.4); } }
+@keyframes intro-out { to { opacity: 0; } }
+
+/* ---- Static fallback (reduced motion): the locked frame, no movement ---- */
+.intro--static .intro__grid,
+.intro--static .intro__lock,
+.intro--static .intro__mark,
+.intro--static .intro__word { opacity: 1; transform: none; }
+.intro--static .intro__h,
+.intro--static .intro__v,
+.intro--static .intro__dot { transform: none; }
+
+/* ---- Leaving (skip, static end): the whole overlay fades, opacity only ---- */
+.intro.is-leaving { animation: intro-out 180ms var(--ease-in) forwards; pointer-events: none; }
+
+/* While the intro is up, the real mark it lands on stays hidden (same frame swap). */
+html[data-intro='spine'] .spine__mark,
+html[data-intro='titlebar'] .titlebar__mark { opacity: 0; }

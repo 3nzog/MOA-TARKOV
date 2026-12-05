@@ -177,6 +177,7 @@ fn main() {
             startup::startup_get,
             startup::startup_set,
             startup::main_show,
+            startup::startup_in_tray,
             startup::main_to_tray,
             startup::app_quit,
             perf::webview_memory,

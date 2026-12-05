@@ -91,6 +91,13 @@ pub fn started_in_tray() -> bool {
     std::env::args().any(|a| a == TRAY_ARG)
 }
 
+/// For the opening animation: it never plays when Windows started the app
+/// hidden in the tray (not at boot, not when the window is shown later).
+#[tauri::command]
+pub fn startup_in_tray() -> bool {
+    started_in_tray()
+}
+
 /// What the Run value holds for this .exe.
 pub fn run_command(exe: &Path) -> String {
     format!("\"{}\" {TRAY_ARG}", exe.display())

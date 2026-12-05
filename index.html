@@ -4,7 +4,21 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
     <title>Tarkov MoA</title>
+    <script>
+      // No white flash before the app's CSS: paint the saved theme's canvas
+      // right away. Never on the minimap overlay, which must stay transparent.
+      // initAppearance() takes over (and drops this inline background).
+      try {
+        if (!/[?&]view=minimap\b/.test(location.search)) {
+          var a = JSON.parse(localStorage.getItem('tc_appearance_v1') || '{}');
+          var light = a.theme === 'light';
+          document.documentElement.dataset.theme = light ? 'light' : 'dark';
+          document.documentElement.style.background = light ? '#f4f2ef' : '#0e0d0b';
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -85,7 +85,7 @@ import { sniperSpots } from './poi/sniper';
 import type { PlannerTab } from './planner/PlannerPanel';
 import { scannedItems } from './planner/scanned';
 import { setAppearance, useAppearance } from './appearance/useAppearance';
-import GlassIntro from './intro/GlassIntro';
+import Intro from './intro/Intro';
 import TitleBar from './shell/TitleBar';
 import { SUPPORTED_MAP_NAMES } from './map/mapDefs';
 import LinkRequestDialog from './link/LinkRequestDialog';
@@ -177,7 +177,9 @@ function App() {
   const [plannerTab, setPlannerTab] = useState<PlannerTab>('summary');
   const appearance = useAppearance();
   // The glass logo reveal plays once per launch (Settings → Appearance turns it off).
-  const [showIntro, setShowIntro] = useState(() => appearance.intro);
+  // The opening: once at start (it decides for itself whether to play) and on
+  // request from Settings (replay plays even after a start in the tray).
+  const [intro, setIntro] = useState<'start' | 'replay' | null>(() => (appearance.intro ? 'start' : null));
   const selfSymbol = useSelfSymbol();
 
   const squad = useSquad();
@@ -1042,7 +1044,7 @@ function App() {
       />
       <LinkRequestDialog />
       <PairDialog />
-      {showIntro && <GlassIntro onDone={() => setShowIntro(false)} />}
+      {intro && <Intro key={intro} replay={intro === 'replay'} onDone={() => setIntro(null)} />}
       <Toast message={toast} onDismiss={dismissToast} />
       {priceScan.result && !onMarketTab && <PriceScanCard result={priceScan.result} onClose={priceScan.clear} uses={itemUses} />}
       <div
@@ -1486,7 +1488,7 @@ function App() {
             tracker={tracker}
             onReplayIntro={() => {
               setSettingsOpen(false);
-              setShowIntro(true);
+              setIntro('replay');
             }}
           />
         </Suspense>

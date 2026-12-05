@@ -34,6 +34,8 @@ export function setAppearance(patch: Partial<Appearance> | ((a: Appearance) => P
 /** Apply the saved look before the first paint and follow other windows' changes. */
 export function initAppearance(): void {
   applyAppearance(current);
+  // index.html painted the canvas before the CSS loaded; the stylesheets own it now.
+  document.documentElement.style.removeProperty('background');
   window.addEventListener('storage', (e) => {
     if (e.key !== APPEARANCE_KEY) return;
     current = loadAppearance();
