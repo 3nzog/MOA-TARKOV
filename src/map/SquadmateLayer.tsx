@@ -13,6 +13,7 @@ import { useSquad } from "../squad/useSquad";
 import type { MemberPosition } from "../squad/SquadContext";
 import { hexForColorId, type SquadMember } from "../../shared/squadProtocol";
 import { knownSymbol, markerHtml } from "../squad/symbols";
+import { POSITION_RESEND_MAX_MS } from "../squad/SquadContext";
 
 // Staleness is CONTINUOUS: the pointer's opacity eases down as the position
 // ages (fresh → ghost), driven by a --staleness custom property set on the
@@ -79,7 +80,8 @@ function SquadmateMarker({
     const root = markerRef.current?.getElement()?.querySelector<HTMLElement>(".tc-squadmate");
     if (!root) return;
     const staleness = String(stalenessOf(now - pos.ts));
-    const fresh = pos.ts !== prevTsRef.current;
+    // New AND recent: a position re-sent on a join (with its age) does not ping.
+    const fresh = pos.ts !== prevTsRef.current && now - pos.ts < STALE_FADE_START_MS;
     prevTsRef.current = pos.ts;
     if (!fresh) {
       root.style.setProperty("--staleness", staleness);
@@ -137,6 +139,8 @@ export default function SquadmateLayer({ mapId, hide = null }: { mapId: string; 
         if (m.id === squad.selfId || m.id === hide) return null; // own dot is PlayerMarker
         const pos = squad.positions[m.id];
         if (!pos || pos.payload.mapId !== mapId) return null;
+        // A dot older than 10 min is not where the mate is: gone, not a ghost.
+        if (now - pos.ts > POSITION_RESEND_MAX_MS) return null;
         return (
           <SquadmateMarker
             key={m.id}

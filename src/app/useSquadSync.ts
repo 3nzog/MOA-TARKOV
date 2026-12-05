@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { TarkovTask } from '../api/types';
 import type { DerivedQuestState } from '../quests/derive';
 import type { SquadApi } from '../squad/SquadContext';
@@ -22,9 +22,17 @@ export function useSquadSync({ squad, tasks, questState, playerPos, selectedMapI
     broadcastQuests: squadBroadcastQuests,
   } = squad;
 
-  // Share our position with the squad on each screenshot-driven update.
+  // Share our position with the squad on each screenshot-driven update — only
+  // when the position is new: picking another map in the picker must not send
+  // the last raid's position stamped with the map being looked at.
+  const lastSent = useRef<PlayerPos | null>(null);
   useEffect(() => {
-    if (squadInSquad && playerPos && selectedMapId) {
+    if (!squadInSquad) {
+      lastSent.current = null;
+      return;
+    }
+    if (playerPos && selectedMapId && playerPos !== lastSent.current) {
+      lastSent.current = playerPos;
       squadBroadcastPosition({
         mapId: selectedMapId,
         x: playerPos.x,

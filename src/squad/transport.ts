@@ -34,6 +34,9 @@ const MAX_BACKOFF_MS = 30_000;
 // no fake-squadmate running — must not spin "Reconnecting…" with no way out.
 const CONNECT_DEADLINE_MS = 12_000;
 
+/** Under the relay's 64 KB message limit, with room for the envelope. */
+export const SEND_MAX_CHARS = 60_000;
+
 export class SquadTransport {
   private ws: WebSocket | null = null;
   private intent: JoinIntent | null = null;
@@ -96,7 +99,14 @@ export class SquadTransport {
    * empty — the relay re-stamps it with our member id. */
   send<K extends MessageKind, P>(kind: K, payload: P): void {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(makeEnvelope(kind, "", payload)));
+      const text = JSON.stringify(makeEnvelope(kind, "", payload));
+      // The relay closes the socket on a message over 64 KB (and the resync
+      // would send it again on every rejoin): never send one.
+      if (text.length > SEND_MAX_CHARS) {
+        console.warn(`[party] ${kind} too big to send (${text.length} chars)`);
+        return;
+      }
+      this.ws.send(text);
     }
   }
 

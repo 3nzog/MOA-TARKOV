@@ -397,6 +397,12 @@
       "letInNow": "Liberado: {{names}} se vincula em alguns segundos.",
       "letInSoon": "Liberado por 3 minutos: o PC dele se vincula assim que tentar (o MoA dele precisa estar como tela extra).",
       "letInWait": "Liberado por 3 minutos: peça pra ele abrir o MoA como tela extra (Configurações → Dispositivos) agora."
+    },
+    "relayErr": {
+      "badCode": "A party mudou (quem hospedava reabriu o MoA). Procurando de novo…",
+      "full": "A party está cheia (8 pessoas).",
+      "version": "O MoA de quem hospeda é de outra versão. Atualizem pelo Abrir Tarkov MoA.bat.",
+      "name": "Escolha um nome para entrar na party."
     }
   },
   "feedback": {

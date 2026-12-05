@@ -105,6 +105,10 @@ export interface PositionPayload {
   // The sender's map symbol (src/squad/symbols.ts). Optional and relayed
   // opaquely: older clients neither send nor read it.
   symbol?: string;
+  // How old the position is, in ms, when sent (a position re-sent on a join
+  // is not new). Recomputed at every send, so clock differences between PCs
+  // do not matter. Optional: older clients send none (= just now).
+  age?: number;
 }
 
 export interface QuestsPayload {

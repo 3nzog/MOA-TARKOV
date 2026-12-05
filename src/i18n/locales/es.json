@@ -397,6 +397,12 @@
       "letInNow": "Permitido: {{names}} se vincula en unos segundos.",
       "letInSoon": "Permitido 3 minutos: su PC se vincula en cuanto lo intente (su MoA debe estar como pantalla extra).",
       "letInWait": "Permitido 3 minutos: pídele que abra MoA como pantalla extra (Ajustes → Dispositivos) ahora."
+    },
+    "relayErr": {
+      "badCode": "El grupo cambió (el anfitrión reabrió MoA). Buscando de nuevo…",
+      "full": "El grupo está lleno (8 personas).",
+      "version": "El anfitrión usa otra versión de MoA. Actualizad con Abrir Tarkov MoA.bat.",
+      "name": "Elige un nombre para entrar al grupo."
     }
   },
   "feedback": {

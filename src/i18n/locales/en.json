@@ -397,6 +397,12 @@
       "letInNow": "Let in: {{names}} links in a few seconds.",
       "letInSoon": "Let in for 3 minutes: their PC links as soon as it tries (their MoA must be an extra screen).",
       "letInWait": "Let in for 3 minutes: ask them to open MoA as an extra screen (Settings → Devices) now."
+    },
+    "relayErr": {
+      "badCode": "The party changed (the host reopened MoA). Looking again…",
+      "full": "The party is full (8 people).",
+      "version": "The host runs another MoA version. Update with Abrir Tarkov MoA.bat.",
+      "name": "Pick a name to join the party."
     }
   },
   "feedback": {

@@ -397,6 +397,12 @@
       "letInNow": "已允许：{{names}} 将在几秒内连接。",
       "letInSoon": "已允许 3 分钟：对方电脑尝试时即可连接（对方 MoA 需为额外屏幕）。",
       "letInWait": "已允许 3 分钟：请对方现在以额外屏幕模式打开 MoA（设置 → 设备）。"
+    },
+    "relayErr": {
+      "badCode": "小队变了（房主重开了 MoA）。正在重新寻找…",
+      "full": "小队已满（8 人）。",
+      "version": "房主的 MoA 版本不同。请用 Abrir Tarkov MoA.bat 更新。",
+      "name": "请先起个名字再加入小队。"
     }
   },
   "feedback": {

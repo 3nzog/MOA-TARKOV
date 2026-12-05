@@ -20,6 +20,7 @@ import { getGameToLatLng, getLatLngToGame } from "./mapDefs";
 import { useSquad } from "../squad/useSquad";
 import { hexForColorId, type DrawPayload } from "../../shared/squadProtocol";
 import { TOKEN_HEX } from "../ui/tokens";
+import { simplifyStroke } from "./simplifyStroke";
 
 export type DrawTool = "pen" | null;
 
@@ -103,7 +104,8 @@ export default function DrawLayer({
       draftRef.current = [];
       lastPtRef.current = null;
       setDraft(null);
-      if (pts.length >= 2) onCommit(pts);
+      // Small enough for the party relay (simplifyStroke.ts).
+      if (pts.length >= 2) onCommit(simplifyStroke(pts));
     };
 
     map.on("mousedown", onDown);

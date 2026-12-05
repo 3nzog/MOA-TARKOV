@@ -126,6 +126,26 @@ export interface SquadApi extends SquadState {
   toggleQuestVisibility: (memberId: string) => void;
 }
 
+/** The relay's error codes in the player's language (its own messages are English). */
+function relayErrorText(code: string, message: string, t: (k: string) => string): string {
+  switch (code) {
+    case "bad_code":
+      return t("squad.relayErr.badCode");
+    case "squad_full":
+      return t("squad.relayErr.full");
+    case "protocol_mismatch":
+      return t("squad.relayErr.version");
+    case "name_required":
+      return t("squad.relayErr.name");
+    default:
+      return message;
+  }
+}
+
+/** A position older than this is not sent again on a join (a mate's dot from
+ * an hour ago is not where they are). Also when a dot disappears on the map. */
+export const POSITION_RESEND_MAX_MS = 10 * 60_000;
+
 // Errors that mean "this join attempt is dead" — stop trying and reset.
 const FATAL = new Set<string>([
   "bad_code",
@@ -175,6 +195,15 @@ export function SquadProvider({ children }: { children: ReactNode }) {
 
   const transportRef = useRef<SquadTransport | null>(null);
   const [partyRole, setPartyRole] = useState<"host" | "guest" | null>(null);
+  const partyRoleRef = useRef(partyRole);
+  useEffect(() => {
+    partyRoleRef.current = partyRole;
+  }, [partyRole]);
+  // Bumped by every join and by leave/cancel: a join that waited (search,
+  // firewall, Windows prompt) stops if it is no longer the latest.
+  const attemptRef = useRef(0);
+  // The latest joinParty, for callbacks made before it (the error handler).
+  const joinPartyRef = useRef<(name: string, colorId: string | null, auto?: boolean) => Promise<void>>(async () => undefined);
   const [partyNotice, setPartyNotice] = useState<string | null>(null);
   // This PC's id while hosting (for the two-hosts tie-break).
   const hostIdRef = useRef<string>("");
@@ -198,6 +227,8 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   // Our own latest broadcast state — kept so we can resync to a peer who joins
   // after us (the relay never replays anything sent before they arrived).
   const selfPos = useRef<PositionPayload | null>(null);
+  /** When selfPos was taken (its age goes with every send). */
+  const selfPosAt = useRef(0);
   const selfQuests = useRef<string[] | null>(null);
   const selfLink = useRef<LinkOffer | null>(null);
   const selfPc = useRef<PcInfo | null>(null);
@@ -208,7 +239,9 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   const resyncSelf = useCallback(() => {
     const transport = transportRef.current;
     if (!transport) return;
-    if (selfPos.current) transport.send("position", selfPos.current);
+    // The last position again, with its age; one older than 10 min stays home.
+    const posAge = Date.now() - selfPosAt.current;
+    if (selfPos.current && posAge < POSITION_RESEND_MAX_MS) transport.send("position", { ...selfPos.current, age: posAge });
     if (selfQuests.current) transport.send("quests", questsPayload(selfQuests.current, selfLink.current, selfPc.current, selfPair.current));
     for (const m of selfMarkers.current.values()) transport.send("marker-add", m);
     for (const d of selfDraws.current.values()) transport.send("draw-add", d);
@@ -259,9 +292,12 @@ export function SquadProvider({ children }: { children: ReactNode }) {
         case "position": {
           const from = env.from;
           const payload = env.payload;
+          // When it was taken, not when it arrived: a position re-sent on a
+          // join keeps its age instead of looking fresh.
+          const age = typeof payload.age === "number" && Number.isFinite(payload.age) ? Math.min(Math.max(payload.age, 0), 24 * 3600_000) : 0;
           setState((s) => ({
             ...s,
-            positions: { ...s.positions, [from]: { payload, ts: Date.now() } },
+            positions: { ...s.positions, [from]: { payload, ts: Date.now() - age } },
           }));
           break;
         }
@@ -318,13 +354,27 @@ export function SquadProvider({ children }: { children: ReactNode }) {
         }
         case "error": {
           const { code, message } = env.payload;
+          // Sending too fast is the app's problem, not the player's: log only.
+          if (code === "rate_limited") {
+            console.warn("[party] relay:", message);
+            break;
+          }
+          const text = relayErrorText(code, message, tRef.current);
+          // In a LAN party the host reopened MoA (new room): look again.
+          if (code === "bad_code" && partyRoleRef.current === "guest") {
+            transportRef.current?.close();
+            setState((s) => ({ ...s, error: text }));
+            const { name, colorId } = identityRef.current;
+            if (name) window.setTimeout(() => void joinPartyRef.current(name, colorId, true), 500);
+            break;
+          }
           if (FATAL.has(code)) {
             transportRef.current?.close();
             resetSelf();
             setHiddenQuests({});
-            setState({ ...EMPTY, error: message });
+            setState({ ...EMPTY, error: text });
           } else {
-            setState((s) => ({ ...s, error: message }));
+            setState((s) => ({ ...s, error: text }));
           }
           break;
         }
@@ -370,10 +420,12 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const connectTo = useCallback(
-    (url: string, code: string | null, name: string, colorId: string | null) => {
+    (url: string, code: string | null, name: string, colorId: string | null, auto = false) => {
       lastConnectModeRef.current = code === null ? "create" : "join";
       persist(name, colorId);
-      resetSelf();
+      // A join by hand starts clean; an automatic one (the host changed) keeps
+      // this player's position, quests, markers and drawings, sent again on join.
+      if (!auto) resetSelf();
       setState({ ...EMPTY, status: "connecting" });
       transportRef.current?.connect(
         {
@@ -397,27 +449,35 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   );
 
   const joinParty = useCallback(
-    async (name: string, colorId: string | null) => {
+    async (name: string, colorId: string | null, auto = false) => {
       if (partyBusyRef.current) return;
       partyBusyRef.current = true;
+      const attempt = ++attemptRef.current;
+      const stale = () => attemptRef.current !== attempt;
       persist(name, colorId);
-      resetSelf();
+      if (!auto) resetSelf();
       setPartyNotice(null);
       setState({ ...EMPTY, status: "connecting" });
       try {
         const found = await partyFind(lastPartyHosts());
+        if (stale()) return;
         if (found) {
           rememberPartyHost(found.host);
           setPartyRole("guest");
-          connectTo(`ws://${found.host}:${found.port}`, found.room, name, colorId);
+          connectTo(`ws://${found.host}:${found.port}`, found.room, name, colorId, auto);
           return;
         }
         // Nobody is hosting: this PC becomes the host.
         const host = await partyHostStart();
+        // Cancelled while the firewall check / Windows prompt ran: undo it.
+        if (stale()) {
+          void partyHostStop().catch(() => undefined);
+          return;
+        }
         hostIdRef.current = host.id;
         if (!host.firewall) setPartyNotice(t("squad.party.firewallDeclined"));
         setPartyRole("host");
-        connectTo(`ws://127.0.0.1:${host.port}`, null, name, colorId);
+        connectTo(`ws://127.0.0.1:${host.port}`, null, name, colorId, auto);
       } catch (e) {
         const code = String(e);
         setPartyRole(null);
@@ -435,12 +495,14 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     async (ip: string, name: string, colorId: string | null) => {
       if (partyBusyRef.current) return;
       partyBusyRef.current = true;
+      const attempt = ++attemptRef.current;
       persist(name, colorId);
       resetSelf();
       setPartyNotice(null);
       setState({ ...EMPTY, status: "connecting" });
       try {
         const found = await partyFind([ip.trim()], 2500);
+        if (attemptRef.current !== attempt) return;
         if (!found) {
           setState({ ...EMPTY, error: t("squad.party.notAtIp", { ip: ip.trim() }) });
           return;
@@ -457,7 +519,6 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     },
     [connectTo, partyError, persist, resetSelf, t],
   );
-  const joinPartyRef = useRef(joinParty);
   useEffect(() => {
     joinPartyRef.current = joinParty;
   }, [joinParty]);
@@ -470,7 +531,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
       () => {
         transportRef.current?.close();
         const { name, colorId } = identityRef.current;
-        if (name) void joinPartyRef.current(name, colorId);
+        if (name) void joinPartyRef.current(name, colorId, true);
       },
       state.status === "error" ? 500 : 6000,
     );
@@ -491,7 +552,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
         rememberPartyHost(found.host);
         setPartyRole("guest");
         const { name, colorId } = identityRef.current;
-        connectTo(`ws://${found.host}:${found.port}`, found.room, name, colorId);
+        connectTo(`ws://${found.host}:${found.port}`, found.room, name, colorId, true);
       })();
     }, 7000);
     return () => window.clearInterval(id);
@@ -508,6 +569,8 @@ export function SquadProvider({ children }: { children: ReactNode }) {
   );
 
   const leaveSquad = useCallback(() => {
+    // Also "Cancelar": a join still waiting stops when it wakes up.
+    attemptRef.current += 1;
     transportRef.current?.close();
     // Leaving as host ends the party here; the others look again and one of them hosts.
     setPartyRole((role) => {
@@ -537,7 +600,8 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     if (isLinkedViewer() && gamePcInParty.current) return;
     const withSymbol = { ...p, symbol: getSelfSymbol() };
     selfPos.current = withSymbol;
-    transportRef.current?.send("position", withSymbol);
+    selfPosAt.current = Date.now();
+    transportRef.current?.send("position", { ...withSymbol, age: 0 });
   }, []);
 
   // A new symbol reaches the squad at once, not only with the next screenshot.
@@ -546,7 +610,7 @@ export function SquadProvider({ children }: { children: ReactNode }) {
     const p = selfPos.current;
     if (!p || p.symbol === selfSymbol) return;
     selfPos.current = { ...p, symbol: selfSymbol };
-    transportRef.current?.send("position", selfPos.current);
+    transportRef.current?.send("position", { ...selfPos.current, age: Date.now() - selfPosAt.current });
   }, [selfSymbol]);
 
   const broadcastQuests = useCallback((ids: string[]) => {
