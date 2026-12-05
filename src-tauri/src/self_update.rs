@@ -214,6 +214,55 @@ pub async fn source_commit() -> Option<String> {
     Some(COMMIT.get_or_init(|| commit).clone())
 }
 
+/// Tarkov is running on this PC (its process): no quiet update then.
+fn game_running() -> bool {
+    let mut cmd = Command::new("tasklist");
+    cmd.args(["/fi", "imagename eq EscapeFromTarkov.exe", "/nh"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    // When it cannot tell, it says "running": never update next to the game.
+    cmd.output().map(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("escapefromtarkov.exe")).unwrap_or(true)
+}
+
+/// The .bat with no window at all, never waiting for a key, and told to open
+/// the new version back in the tray.
+fn hand_over_quiet(root: &Path) -> bool {
+    let mut cmd = Command::new(root.join(LAUNCHER));
+    cmd.current_dir(root).env(FROM_LAUNCHER, "1").env("MOA_NO_WAIT", "1").env("MOA_RELAUNCH_TRAY", "1");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd.spawn().is_ok()
+}
+
+/// Updates on its own while nobody is looking: the window hidden in the tray
+/// and the game closed (checked here). A PC that starts with Windows and lives
+/// in the tray (the game PC of a 2-PC setup above all) never had its update
+/// button seen, so it ran old code for weeks. False when the game is running.
+#[tauri::command]
+pub async fn source_update_quiet(app: tauri::AppHandle) -> Result<bool, String> {
+    if cfg!(debug_assertions) {
+        return Ok(false);
+    }
+    if tauri::async_runtime::spawn_blocking(game_running).await.unwrap_or(true) {
+        return Ok(false);
+    }
+    let root = project_root().ok_or("not-source")?;
+    if !hand_over_quiet(&root) {
+        return Err("launcher".into());
+    }
+    crate::net::log("app: atualizando sozinho (jogo fechado, janela na bandeja)");
+    app.exit(0);
+    Ok(true)
+}
+
 /// Opens the .bat to update and closes the app (it reopens at the end).
 #[tauri::command]
 pub fn source_update_apply(app: tauri::AppHandle) -> Result<(), String> {

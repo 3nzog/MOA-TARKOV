@@ -162,6 +162,7 @@ fn main() {
             phone::phone_status,
             self_update::source_update_check,
             self_update::source_update_apply,
+            self_update::source_update_quiet,
             phone::phone_new_key,
             phone::phone_publish,
             phone::phone_publish_layers,

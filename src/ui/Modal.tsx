@@ -1,11 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import IconButton from './IconButton';
 
 export interface ModalProps {
-  /** Modal title (uppercase display type). Omit for a chromeless body. */
+  /** Modal title (sentence case). Omit for a chromeless body. */
   title?: ReactNode;
   onClose: () => void;
   children: ReactNode;
@@ -16,7 +16,17 @@ export interface ModalProps {
   dismissable?: boolean;
 }
 
-/** Centered dialog. Esc + backdrop close (unless dismissable={false}). */
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Centered dialog. Esc + backdrop close (unless dismissable={false}).
+ *
+ * Focus moves in once, on open, and only when nothing inside already has it
+ * (an autoFocus field keeps it); Tab stays inside; closing gives the focus
+ * back to what had it before. The parent re-renders often (party, position,
+ * timers) and passes a new onClose each time: that must never steal the focus
+ * from a field being typed in.
+ */
 export default function Modal({
   title,
   onClose,
@@ -27,15 +37,43 @@ export default function Modal({
 }: ModalProps) {
   const { t } = useTranslation();
   const cardRef = useRef<HTMLDivElement>(null);
-
+  const titleId = useId();
+  const closeRef = useRef(onClose);
+  const dismissRef = useRef(dismissable);
   useEffect(() => {
+    closeRef.current = onClose;
+    dismissRef.current = dismissable;
+  }, [onClose, dismissable]);
+
+  // Once per open: focus in, keys, focus back on close.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const card = cardRef.current;
+    if (card && !card.contains(document.activeElement)) card.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && dismissable) onClose();
+      if (e.key === 'Escape' && dismissRef.current) {
+        closeRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !card) return;
+      const items = [...card.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === card)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
-    cardRef.current?.focus();
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, dismissable]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
 
   return createPortal(
     <div
@@ -49,11 +87,16 @@ export default function Modal({
         className={`ui-modal ui-modal--${size}`}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         tabIndex={-1}
       >
         {(title || dismissable) && (
           <div className="ui-modal__header">
-            {title && <h2 className="ui-modal__title">{title}</h2>}
+            {title && (
+              <h2 id={titleId} className="ui-modal__title">
+                {title}
+              </h2>
+            )}
             {dismissable && (
               <IconButton icon={<X weight="bold" />} label={t('common.close')} size="sm" onClick={onClose} />
             )}

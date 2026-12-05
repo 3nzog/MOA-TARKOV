@@ -178,7 +178,7 @@ rem  Arquivos mudados na pasta (o npm costuma mexer no package-lock.json) ficam
 rem  guardados num "git stash"; historico divergente fica num branch de copia.
 rem  Nada se perde, e a pasta passa a seguir o GitHub.
 set "DIRTY="
-for /f "delims=" %%L in ('git -C "%DEST%" status --porcelain --untracked-files^=no 2^>nul') do set "DIRTY=1"
+git -C "%DEST%" diff --quiet HEAD -- >nul 2>&1 || set "DIRTY=1"
 if defined DIRTY (
   git -C "%DEST%" stash push -m "Tarkov MoA: mudancas locais guardadas antes de atualizar" >>"%LOG%" 2>&1
   call :note "Arquivos mudados na pasta foram guardados (git stash)."
@@ -387,7 +387,7 @@ if /i "%NEWHEAD%"=="%OLDHEAD%" (
   goto :updated
 )
 set "DIRTY="
-for /f "delims=" %%L in ('git status --porcelain --untracked-files^=no 2^>nul') do set "DIRTY=1"
+git diff --quiet HEAD -- >nul 2>&1 || set "DIRTY=1"
 set "STAMP=%DATE:/=-%_%TIME::=-%"
 set "STAMP=%STAMP: =0%"
 set "STAMP=%STAMP:,=-%"
@@ -574,6 +574,12 @@ set "EXE=src-tauri\target\release\tarkov-companion.exe"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$exe = Get-Item -LiteralPath '%EXE%' -ErrorAction SilentlyContinue; if (-not $exe) { exit 1 }; $t = $exe.LastWriteTimeUtc; $dirs = 'src','src-tauri\src','src-tauri\capabilities','src-tauri\icons','public','data\snapshot'; $files = 'package.json','package-lock.json','index.html','vite.config.ts','src-tauri\Cargo.toml','src-tauri\Cargo.lock','src-tauri\tauri.conf.json','scripts\tarkovtracker-key.ps1','scripts\party-firewall.ps1'; $all = @(Get-ChildItem -LiteralPath $dirs -Recurse -File -ErrorAction SilentlyContinue) + @(Get-Item -LiteralPath $files -ErrorAction SilentlyContinue); if ($all | Where-Object { $_.LastWriteTimeUtc -gt $t } | Select-Object -First 1) { exit 1 }; exit 0"
 if not errorlevel 1 (
   call :ok "Já compilado" "nada mudou desde a última vez"
+  rem  Started by the app to update quietly: it is closing now; wait for it,
+  rem  then open the version that is here (back in the tray).
+  if defined MOA_RELAUNCH_TRAY (
+    ping -n 4 127.0.0.1 >nul
+    goto :launch
+  )
   tasklist /fi "imagename eq tarkov-companion.exe" 2>nul | find /i "tarkov-companion.exe" >nul
   if not errorlevel 1 goto :already_open
   goto :launch
@@ -606,6 +612,9 @@ set "BUILDERR=%errorlevel%"
 echo %R%
 if not "%BUILDERR%"=="0" goto :build_failed
 if not exist "%EXE%" goto :build_failed
+rem  The build rewrites Cargo.toml with other line endings: put it back, or the
+rem  next update thinks the folder has changes to keep.
+if exist ".git" git checkout -- src-tauri/Cargo.toml >nul 2>&1
 call :ok "Compilado"
 
 rem ---- 4. Abrir (sem terminal) ----------------------------------------------------
@@ -626,7 +635,13 @@ call :ok "Tudo pronto"
 call :start_menu
 rem  O .exe aberto por aqui nao confere o GitHub de novo (acabou de conferir).
 set "MOA_FROM_LAUNCHER=1"
-start "" "%EXE%"
+rem  A quiet update (the app hidden in the tray, the game closed) reopens it
+rem  where it was: in the tray, no window.
+if defined MOA_RELAUNCH_TRAY (
+  start "" "%EXE%" --bandeja
+) else (
+  start "" "%EXE%"
+)
 echo.
 echo     %ACC%%B%▶  Boa caçada, operador.%R%
 echo.
@@ -635,7 +650,13 @@ exit /b 0
 
 :already_open
 echo.
-call :ok "O Tarkov MoA já está aberto" "é só olhar a barra de tarefas"
+rem  Aberto e talvez escondido na bandeja (inicia com o Windows): abrir o .exe
+rem  de novo traz a janela dele para a frente (instancia unica, instance.rs).
+if exist "%EXE%" (
+  set "MOA_FROM_LAUNCHER=1"
+  start "" "%EXE%"
+)
+call :ok "O Tarkov MoA já estava aberto" "a janela veio para a frente"
 if exist "%EXE%" call :start_menu
 echo.
 timeout /t 3 >nul
@@ -836,7 +857,7 @@ rem  ali; o atalho "Atualizar Tarkov MoA" daquela versao e removido.
 set "MOA_EXE=%CD%\%EXE%"
 set "MOA_BAT=%SELF%"
 set "MOA_DIR=%CD%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$p = [Environment]::GetFolderPath('Programs'); $w = New-Object -ComObject WScript.Shell; $a = $w.CreateShortcut((Join-Path $p 'Tarkov MoA.lnk')); $a.TargetPath = $env:MOA_BAT; $a.WorkingDirectory = $env:MOA_DIR; $a.IconLocation = $env:MOA_EXE + ',0'; $a.Description = 'Tarkov MoA (busca a versao nova e abre)'; $a.Save(); Remove-Item -LiteralPath (Join-Path $p 'Atualizar Tarkov MoA.lnk') -ErrorAction SilentlyContinue" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$p = [Environment]::GetFolderPath('Programs'); $w = New-Object -ComObject WScript.Shell; $a = $w.CreateShortcut((Join-Path $p 'Tarkov MoA.lnk')); $a.TargetPath = $env:MOA_BAT; $a.WorkingDirectory = $env:MOA_DIR; $a.IconLocation = $env:MOA_EXE + ',0'; $a.Description = 'Tarkov MoA (busca a versao nova e abre)'; $a.Save(); Remove-Item -LiteralPath (Join-Path $p 'Atualizar Tarkov MoA.lnk') -ErrorAction SilentlyContinue; exit 0" >nul 2>&1
 if errorlevel 1 (
   call :warn "Não deu para criar os atalhos no Menu Iniciar"
 ) else (

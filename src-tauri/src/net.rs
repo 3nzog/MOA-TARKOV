@@ -320,11 +320,11 @@ pub fn log_tail(max: usize) -> Vec<String> {
     tail_by_kind(&text, max)
 }
 
-/// The newest lines of each kind with a share each (prints 25, linking 20,
-/// party 10, phone 5 of 60), in file order: one chatty kind can no longer push
-/// the others out of the remote diag.
+/// The newest lines of each kind with a share each (prints 24, linking 18,
+/// party 10, phone 4, app 4 of 60), in file order: one chatty kind can no
+/// longer push the others out of the remote diag.
 pub fn tail_by_kind(text: &str, max: usize) -> Vec<String> {
-    const KINDS: [(&str, usize); 4] = [("prints:", 25), ("anexar:", 20), ("party:", 10), ("celular:", 5)];
+    const KINDS: [(&str, usize); 5] = [("prints:", 24), ("anexar:", 18), ("party:", 10), ("celular:", 4), ("app:", 4)];
     let total: usize = KINDS.iter().map(|(_, n)| n).sum();
     let lines: Vec<&str> = text.lines().collect();
     let mut keep = vec![false; lines.len()];
@@ -440,8 +440,8 @@ mod tests {
         }
         text.push_str("t party: entrou\nt celular: aberto\nt other: ignored\n");
         let tail = tail_by_kind(&text, 60);
-        assert_eq!(tail.iter().filter(|l| l.contains("prints:")).count(), 25);
-        assert_eq!(tail.iter().filter(|l| l.contains("anexar:")).count(), 20);
+        assert_eq!(tail.iter().filter(|l| l.contains("prints:")).count(), 24);
+        assert_eq!(tail.iter().filter(|l| l.contains("anexar:")).count(), 18);
         assert!(tail.iter().any(|l| l.contains("party:")) && tail.iter().any(|l| l.contains("celular:")));
         assert!(!tail.iter().any(|l| l.contains("other:")));
         // The newest of each kind, in file order.
