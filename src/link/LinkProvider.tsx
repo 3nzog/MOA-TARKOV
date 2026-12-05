@@ -92,6 +92,16 @@ export function LinkProvider({ children }: { children: ReactNode }) {
     };
   }, [available]);
 
+  // A PC with the game, set to "screen" and never linked to anything: a role
+  // left by an old pairing on a one-PC setup (game and panel together). Back
+  // to "auto", where the game's logs make it the game PC and nothing nags.
+  useEffect(() => {
+    if (hasGame === true && prefs.mode === 'screen' && !prefs.target && !paused) {
+      netLog('anexar: este PC tem o jogo e nunca se anexou: modo automático');
+      update({ ...prefsRef.current, mode: 'auto' });
+    }
+  }, [hasGame, prefs.mode, prefs.target, paused, update]);
+
   const role: 'game' | 'screen' | 'off' | null =
     paused || prefs.mode === 'off'
       ? 'off'

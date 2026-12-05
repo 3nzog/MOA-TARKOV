@@ -14,7 +14,11 @@ export default function LinkChip({ onOpen }: { onOpen?: () => void }) {
   let label: string | null = null;
   let tone: 'on' | 'wait' | 'off' = 'on';
   const name = c?.name ?? link.prefs.target?.name ?? c?.host ?? '';
-  if (link.role === 'screen' || (c && c.state !== 'off')) {
+  // Only for a 2-PC setup: a link in progress, a game PC linked before, or a
+  // PC without the game set to be a screen by hand. One PC with the game and
+  // the panel together never sees this chip.
+  const twoPcs = !!link.prefs.target || (link.prefs.mode === 'screen' && link.hasGame === false);
+  if ((c && c.state !== 'off') || (link.role === 'screen' && twoPcs)) {
     if (link.paused) {
       label = t('link.chip.paused');
       tone = 'off';
