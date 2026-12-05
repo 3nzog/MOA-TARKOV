@@ -40,8 +40,8 @@ html.phone-root #root {
   background: var(--surface-2);
   color: var(--text-faint);
 }
-.phone-bar__conn.is-live { background: rgba(94, 224, 127, 0.15); color: #5ee07f; }
-.phone-bar__conn.is-down { background: rgba(255, 110, 90, 0.15); color: #ff8a6a; }
+.phone-bar__conn.is-live { background: var(--success-soft); color: var(--success); }
+.phone-bar__conn.is-down { background: var(--danger-soft); color: var(--danger); }
 .phone-bar__map {
   flex: 1;
   min-width: 0;
@@ -49,9 +49,9 @@ html.phone-root #root {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-display);
-  font-size: 18px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--fs-body-lg);
+  font-weight: 600;
+  letter-spacing: var(--track-tight);
 }
 .phone-tip {
   position: fixed;
@@ -82,9 +82,9 @@ html.phone-root #root {
   font-size: 18px;
 }
 .phone-bar__speed { font-size: 11px; color: var(--text-dim); white-space: nowrap; }
-.phone-bar__speed.is-slow { color: #ffb35a; }
+.phone-bar__speed.is-slow { color: var(--warn); }
 .phone-bar__clock { font-size: 15px; font-weight: 700; color: var(--text); }
-.phone-bar__clock.is-low { color: #ff6b5a; }
+.phone-bar__clock.is-low { color: var(--danger); }
 .phone-map { flex: 1; width: 100%; background: var(--bg-sunken); }
 .phone-map.leaflet-container { background: var(--bg-sunken); }
 .phone-msg {
@@ -126,7 +126,7 @@ html.phone-root #root {
   padding: 6px 12px;
   border-radius: var(--r-pill);
   background: var(--surface-2);
-  color: var(--warn, #f5b041);
+  color: var(--warn);
   font-size: 12px;
 }
 .phone-exit-label.leaflet-tooltip,
@@ -135,7 +135,7 @@ html.phone-root #root {
   border: 0;
   border-radius: 6px;
   background: rgba(10, 12, 10, 0.78);
-  color: #7ef29a;
+  color: var(--success);
   font-size: 12px;
   font-weight: 700;
   box-shadow: none;

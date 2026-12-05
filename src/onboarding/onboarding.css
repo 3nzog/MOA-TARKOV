@@ -26,23 +26,25 @@
 }
 .ob-title {
   margin: var(--sp-3) 0 0;
-  font-family: var(--font-display);
-  font-size: 40px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-family: var(--font-brand);
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text);
 }
 /* Full name spelled out — M, o, A in brass so the "MoA" mark reads clearly. */
 .ob-fullname {
   margin: var(--sp-1) 0 var(--sp-2);
-  font-family: var(--font-display);
-  font-size: var(--fs-body-lg);
-  letter-spacing: 0.14em;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  letter-spacing: var(--track-wide);
   text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--text-dim);
 }
-.ob-fullname b { color: var(--accent); font-weight: 700; }
+.ob-fullname b { color: var(--accent); font-weight: 600; }
 .ob-tagline {
   margin: 0;
   max-width: 400px;
@@ -63,9 +65,10 @@
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--fs-display-sm);
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--track-title);
+  text-wrap: balance;
   color: var(--text);
 }
 .ob-step-sub { margin: 0; color: var(--text-dim); font-size: var(--fs-body); line-height: 1.55; }

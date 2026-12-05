@@ -18,7 +18,7 @@
   animation: glass-in var(--dur-slow) var(--ease-out) both;
 }
 .price-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.price-card__head strong { font-family: var(--font-display); font-size: var(--fs-title); letter-spacing: 0.04em; text-transform: uppercase; }
+.price-card__head strong { font-family: var(--font-display); font-size: var(--fs-heading); font-weight: 600; letter-spacing: var(--track-tight); }
 .price-card__list { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .price-card__list li { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: var(--r-md); background: var(--surface-2); }
 .price-card__list li.is-uncertain { background: var(--warn-soft); }
@@ -54,7 +54,7 @@
   color: var(--text-dim);
 }
 .price-use svg { flex: none; font-size: 12px; }
-.price-use--quest { background: rgba(255, 214, 10, 0.14); color: #ffd60a; }
-.price-use--hideout { background: rgba(94, 224, 127, 0.14); color: #5ee07f; }
-.price-use--craft { background: rgba(120, 170, 255, 0.14); color: #8db4ff; }
+.price-use--quest { background: var(--quest-soft); color: var(--quest); }
+.price-use--hideout { background: var(--success-soft); color: var(--success); }
+.price-use--craft { background: var(--info-soft); color: var(--info); }
 .price-use--craft.is-locked { opacity: 0.55; }

@@ -18,7 +18,15 @@ import './ballistics.css';
 type SortKey = 'name' | 'd' | 'p' | 'a' | 'f' | 'v' | 'price';
 
 const CLASSES = [1, 2, 3, 4, 5, 6] as const;
-const EFFECT_COLORS = ['#7a2b2b', '#b5542a', '#c9a227', '#7fae3c', '#3e9b4f'];
+// How well a cartridge goes through each class (0 = barely, 4 = easily): a calm
+// tint behind the number, never a traffic-light fill (ballistics.css).
+const EFFECT_TINTS = [
+  'transparent',
+  'color-mix(in srgb, var(--danger) 20%, transparent)',
+  'color-mix(in srgb, var(--warn) 20%, transparent)',
+  'color-mix(in srgb, var(--success) 18%, transparent)',
+  'color-mix(in srgb, var(--success) 30%, transparent)',
+];
 
 const totalDamage = (a: AmmoStats) => (a.d ?? 0) * (a.n ?? 1);
 
@@ -346,7 +354,7 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen, pl
                           <img className="gs-img" src={itemIcon(id)} alt="" loading="lazy" />
                           <span className="bl-owned__name">{short(id)}</span>
                           <span className="bl-owned__pen">{a.p ?? 0}</span>
-                          <span className="bl-owned__eff" style={{ background: EFFECT_COLORS[e] }}>
+                          <span className={`bl-owned__eff${e === 0 ? ' is-zero' : ''}`} style={{ background: EFFECT_TINTS[e] }}>
                             {e}
                           </span>
                         </li>
@@ -420,7 +428,7 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen, pl
                         const e = classEffect(a.p, c);
                         return (
                           <td key={c} className="bl-class" title={t(`ballistics.effect.${e}`)}>
-                            <span style={{ background: EFFECT_COLORS[e] }}>{e}</span>
+                            <span className={e === 0 ? 'is-zero' : undefined} style={{ background: EFFECT_TINTS[e] }}>{e}</span>
                           </td>
                         );
                       })}
@@ -457,7 +465,7 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen, pl
             {t('ballistics.legend')}{' '}
             {[4, 3, 2, 1, 0].map((e) => (
               <span key={e} className="bl-legend">
-                <span style={{ background: EFFECT_COLORS[e] }}>{e}</span> {t(`ballistics.effect.${e}`)}
+                <span className={e === 0 ? 'is-zero' : undefined} style={{ background: EFFECT_TINTS[e] }}>{e}</span> {t(`ballistics.effect.${e}`)}
               </span>
             ))}
             <br />

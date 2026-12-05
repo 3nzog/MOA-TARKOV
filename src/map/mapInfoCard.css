@@ -34,8 +34,8 @@
   border-radius: 10px;
   font-size: 17px;
 }
-.map-card__icon--quest { background: rgba(255, 214, 10, 0.14); color: #ffd60a; }
-.map-card__icon--extract { background: rgba(80, 220, 120, 0.14); color: #5ee07f; }
+.map-card__icon--quest { background: var(--quest-soft); color: var(--quest); }
+.map-card__icon--extract { background: var(--success-soft); color: var(--success); }
 .map-card__title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .map-card__title strong { font-size: var(--fs-body); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; }
 .map-card__title small { font-size: var(--fs-micro); color: var(--text-faint); text-transform: uppercase; letter-spacing: var(--track-label); }
@@ -84,9 +84,9 @@
   background: var(--surface-2);
   color: var(--text-dim);
 }
-.map-card__chip--pmc { background: rgba(94, 224, 127, 0.14); color: #5ee07f; }
-.map-card__chip--scav { background: rgba(255, 170, 60, 0.14); color: #ffb347; }
-.map-card__chip--shared { background: rgba(120, 180, 255, 0.14); color: #8cc0ff; }
+.map-card__chip--pmc { background: var(--success-soft); color: var(--success); }
+.map-card__chip--scav { background: var(--scav-soft); color: var(--scav); }
+.map-card__chip--shared { background: var(--info-soft); color: var(--info); }
 
 .map-card__reqs { display: grid; gap: 6px; margin: 8px 0; }
 .map-card__reqchips { display: flex; flex-wrap: wrap; gap: 6px; }

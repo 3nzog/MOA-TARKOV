@@ -53,38 +53,38 @@
 .bl-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); overflow-y: auto; }
 .bl-head { display: flex; align-items: center; gap: var(--sp-4); }
 .bl-weapon { width: 160px; height: 64px; }
-.bl-pick { font-family: var(--font-display); font-size: var(--fs-display-sm); letter-spacing: 0.03em; }
-.bl-seen-note { color: var(--accent); }
+.bl-pick { font-family: var(--font-display); font-size: var(--fs-display-sm); font-weight: 600; letter-spacing: var(--track-title); }
+.bl-seen-note { color: var(--info); }
 .bl-seen-note svg { vertical-align: -2px; }
 .bl-toggle { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-caption); color: var(--text-dim, var(--text-faint)); }
 
 .bl-chart { width: 100%; max-height: 260px; flex: none; }
-.bl-band { fill: rgba(255, 255, 255, 0.025); }
-.bl-band--alt { fill: rgba(255, 255, 255, 0.055); }
-.bl-band-label { fill: var(--text-faint); font-size: 10px; text-anchor: middle; letter-spacing: 0.05em; }
+.bl-band { fill: transparent; }
+.bl-band--alt { fill: color-mix(in srgb, var(--tone) 2.5%, transparent); }
+.bl-band-label { fill: var(--text-faint); font-size: 11px; font-weight: 600; text-anchor: middle; letter-spacing: 0.06em; }
 .bl-axis { stroke: var(--border-strong, var(--border)); stroke-width: 1; }
-.bl-tick { fill: var(--text-faint); font-size: 10px; text-anchor: middle; }
+.bl-tick { fill: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; text-anchor: middle; }
 .bl-tick--y { text-anchor: end; }
-.bl-axis-label { fill: var(--text-faint); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
-.bl-dot circle { fill: var(--accent); stroke: rgba(0, 0, 0, 0.5); stroke-width: 1; transition: r var(--dur-fast, 120ms); }
-.bl-dot text { fill: var(--text); font-size: 10px; paint-order: stroke; stroke: rgba(0, 0, 0, 0.7); stroke-width: 3px; pointer-events: none; }
-.bl-dot.is-seen circle { fill: #ffd34d; }
-.bl-dot.is-on circle { fill: #fff; }
-.bl-dot.is-on text { font-weight: 700; font-size: 12px; }
+.bl-axis-label { fill: var(--text-faint); font-size: 11px; }
+.bl-dot circle { fill: var(--text); stroke: var(--surface-1); stroke-width: 1.5; transition: r var(--dur-fast, 120ms); }
+.bl-dot text { fill: var(--text-dim); font-size: 11px; font-weight: 500; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; pointer-events: none; }
+.bl-dot.is-seen circle { fill: var(--info); }
+.bl-dot.is-on circle { fill: var(--text); stroke: var(--accent); stroke-width: 2; }
+.bl-dot.is-on text { fill: var(--text); font-weight: 600; font-size: 12px; }
 .bl-dot { cursor: default; }
 
-.bl-table-wrap { flex: none; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-md); }
+.bl-table-wrap { flex: none; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); }
 .bl-table { width: 100%; border-collapse: collapse; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
 .bl-table th {
   position: sticky;
   top: 0;
-  padding: 6px 8px;
-  background: var(--glass-bg-strong);
-  border-bottom: 1px solid var(--border);
+  height: 36px;
+  padding: 0 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border-strong);
   font-size: var(--fs-micro);
-  letter-spacing: var(--track-label);
-  text-transform: uppercase;
-  color: var(--text-faint);
+  font-weight: 500;
+  color: var(--text-dim);
   text-align: right;
   white-space: nowrap;
 }
@@ -92,38 +92,49 @@
 .bl-sort { cursor: pointer; user-select: none; }
 .bl-sort:hover, .bl-sort.is-on { color: var(--text); }
 .bl-class-h { text-align: center !important; width: 30px; }
-.bl-table td { padding: 3px 8px; border-bottom: 1px solid var(--border); }
+.bl-table td { height: var(--h-row); padding: 0 12px; border-bottom: 1px solid var(--border); }
 .bl-table tr:last-child td { border-bottom: 0; }
-.bl-table tr.is-hover td { background: var(--accent-soft); }
-.bl-table tr.is-seen td:first-child { box-shadow: inset 3px 0 0 #ffd34d; }
+.bl-table tbody tr:hover td { background: var(--hover); }
+.bl-table tr.is-hover td { background: var(--selected); }
+.bl-table tr.is-hover td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+.bl-table tr.is-seen td:first-child { box-shadow: inset 2px 0 0 var(--info); }
 .bl-name { display: flex; align-items: center; gap: var(--sp-2); min-width: 220px; }
 .bl-name .gs-img { width: 28px; height: 28px; }
 .bl-num { text-align: right; white-space: nowrap; }
-.bl-pen { font-weight: 700; color: var(--text); }
+.bl-pen { font-weight: 600; color: var(--text); }
 .bl-price { color: var(--text-faint); }
 .bl-class { text-align: center; padding: 3px 2px !important; }
+/* Armour classes: a calm tint and the number in the text colour (no
+   traffic-light fills with white text). The tint comes inline (EFFECT_TINTS). */
 .bl-class span, .bl-legend span {
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 18px;
-  border-radius: 4px;
-  color: #fff;
-  font-weight: 700;
-  font-size: 11px;
+  width: 24px;
+  height: 20px;
+  border-radius: var(--r-xs);
+  color: var(--text);
+  font-weight: 600;
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
 }
+.bl-class span.is-zero, .bl-legend span.is-zero { color: var(--text-ghost); }
 .bl-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
   margin-left: 6px;
-  padding: 0 5px;
-  border-radius: var(--r-pill);
-  background: rgba(255, 90, 60, 0.18);
-  color: #ff8a6a;
-  font-size: 10px;
+  padding: 0 6px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: var(--fs-nano);
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   vertical-align: 1px;
 }
-.bl-tag--seen { background: rgba(255, 211, 77, 0.18); color: #ffd34d; }
+.bl-tag--seen { border-color: color-mix(in srgb, var(--info) 35%, transparent); background: var(--info-soft); color: var(--info); }
 .bl-tag svg { vertical-align: -2px; }
 .bl-legend { display: inline-flex; align-items: center; gap: 4px; margin-right: var(--sp-3); }
 .bl-foot { line-height: 2; }
@@ -134,30 +145,33 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-2) var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
+  padding: 12px 16px;
+  border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: var(--bg-sunken);
+  background: var(--surface-2);
+  box-shadow: var(--edge);
 }
 .bl-value__label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-caption); font-weight: 600; }
-.bl-value__label svg { color: #5ee07f; font-size: 16px; }
+.bl-value__label svg { color: var(--success); font-size: 16px; }
 .bl-value__picks { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .bl-value__pick {
   display: inline-flex;
   flex-direction: column;
   min-width: 180px;
   padding: 6px 10px;
+  border: 1px solid var(--border);
   border-radius: var(--r-md);
-  background: var(--surface-2);
+  background: var(--surface-1);
   cursor: default;
 }
-.bl-value__pick small { font-size: var(--fs-micro); color: var(--text-faint); text-transform: uppercase; letter-spacing: var(--track-label); }
-.bl-value__pick small svg { vertical-align: -2px; color: #ffd34d; }
-.bl-value__pick strong { font-size: var(--fs-caption); }
-.bl-value__pick .bl-price { font-size: var(--fs-caption); color: #5ee07f; }
+.bl-value__pick small { font-family: var(--font-mono); font-size: var(--fs-nano); color: var(--text-dim); text-transform: uppercase; letter-spacing: var(--track-label); }
+.bl-value__pick small svg { vertical-align: -2px; color: var(--info); }
+.bl-value__pick strong { font-size: var(--fs-caption); font-weight: 600; }
+.bl-value__pick .bl-price { font-size: var(--fs-caption); color: var(--success); }
 .bl-value__none { font-size: var(--fs-caption); color: var(--text-faint); }
-.bl-tag--value { background: rgba(94, 224, 127, 0.18); color: #5ee07f; }
+.bl-tag--value { border-color: color-mix(in srgb, var(--success) 30%, transparent); background: var(--success-soft); color: var(--success); }
 .bl-price { color: var(--text); white-space: nowrap; }
-.bl-price small { display: block; font-size: 10px; color: var(--text-faint); }
+.bl-price small { display: block; font-size: var(--fs-nano); color: var(--text-faint); }
 .bl-price.is-locked { opacity: 0.45; }
 
 /* Your ammo (from your screenshots), best first per caliber. */
@@ -168,10 +182,11 @@
   padding: var(--sp-3);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface-2));
+  background: var(--surface-2);
+  box-shadow: var(--edge);
 }
 .bl-owned__head { display: flex; align-items: center; gap: var(--sp-2); }
-.bl-owned__head > svg { color: var(--accent); }
+.bl-owned__head > svg { color: var(--info); }
 .bl-owned__head > button { margin-left: auto; }
 .bl-owned__group { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .bl-owned__cal {
@@ -179,14 +194,14 @@
   min-width: 96px;
   padding: 4px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-3);
+  border-radius: var(--r-pill);
+  background: transparent;
   color: var(--text-dim);
-  font-weight: 700;
+  font-weight: 500;
   font-size: var(--fs-caption);
   cursor: pointer;
 }
-.bl-owned__group.is-on .bl-owned__cal { border-color: var(--accent); color: var(--text); }
+.bl-owned__group.is-on .bl-owned__cal { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); color: var(--text); }
 .bl-owned__list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .bl-owned__list li {
   position: relative;
@@ -199,23 +214,23 @@
   background: var(--surface-1);
 }
 .bl-owned__list li.is-best {
-  border-color: #ffd23f;
-  box-shadow: 0 0 0 1px rgba(255, 210, 63, 0.35), 0 0 14px rgba(255, 210, 63, 0.18);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-soft);
 }
-.bl-owned__list li.is-hover { background: var(--surface-3); }
+.bl-owned__list li.is-hover { background: var(--hover); }
 .bl-owned__list .gs-img { width: 28px; height: 28px; }
-.bl-owned__crown { position: absolute; top: -9px; left: -6px; color: #ffd23f; font-size: 15px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6)); }
-.bl-owned__name { font-weight: 700; }
-.bl-owned__pen { font-family: var(--font-mono); color: var(--text-dim); font-size: var(--fs-caption); }
+.bl-owned__crown { position: absolute; top: -9px; left: -6px; color: var(--accent); font-size: 15px; }
+.bl-owned__name { font-weight: 600; }
+.bl-owned__pen { color: var(--text-dim); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
 .bl-owned__eff {
   display: inline-grid;
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 5px;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 800;
+  border-radius: var(--r-xs);
+  color: var(--text);
+  font-size: var(--fs-nano);
+  font-weight: 600;
 }
 
 /* Can you buy it now (buyable.ts): green tick, or a lock with why not. */
@@ -223,16 +238,18 @@
 .bl-buy-filter + .bl-toggle { margin-left: 0; }
 .bl-buy small { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
 .bl-buy__icon { flex: none; }
-.bl-buy.is-can .bl-buy__icon { color: var(--success, #4fd18b); }
+.bl-buy.is-can .bl-buy__icon { color: var(--success); }
 .bl-buy.is-cannot .bl-buy__icon { color: var(--danger); }
 .bl-buy.is-cannot small { color: var(--danger); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .bl-buy__shot { opacity: 0.7; }
 .bl-table tr.is-cannot td:not(.bl-buy) { opacity: 0.5; }
 .bl-table tr.bl-divider td {
-  padding: var(--sp-2) var(--sp-3);
-  font-size: var(--fs-caption);
-  text-transform: uppercase;
-  letter-spacing: var(--track-label);
-  color: var(--danger);
-  background: var(--danger-soft);
+  height: 32px;
+  padding: 0 12px;
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--tone) 2.5%, transparent);
 }
+.bl-table tr.bl-divider svg { vertical-align: -2px; color: var(--text-faint); }
+.bl-table tbody tr.bl-divider:hover td { background: color-mix(in srgb, var(--tone) 2.5%, transparent); }
