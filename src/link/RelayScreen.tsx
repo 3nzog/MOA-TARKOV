@@ -16,6 +16,7 @@ export default function RelayScreen({ screens, onShowHere, onUnlink }: { screens
       <h2>{t('link.relay.title')}</h2>
       <p>{t('link.relay.body', { names: screens.join(', ') })}</p>
       <p className="muted">{t('link.relay.light')}</p>
+      <p className="muted">{t('link.relay.keepOpen', { names: screens.join(', ') })}</p>
       <div className="relay-screen__actions">
         <Button onClick={onShowHere}>{t('link.relay.showHere')}</Button>
         <Button variant="tertiary" onClick={onUnlink}>

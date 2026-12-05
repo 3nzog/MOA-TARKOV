@@ -970,14 +970,20 @@
       "body": "{{name}} ({{ip}}) wants to show this PC's game: map, position, exits and quests.",
       "check": "Only allow it if it is yours. Check that the code on its screen is:",
       "allow": "Allow",
-      "refuse": "Refuse"
+      "refuse": "Refuse",
+      "notify": "{{name}} wants to link to this PC: answer in the MoA window."
     },
     "chip": {
       "showing": "Screen of {{name}}",
       "confirm": "Confirm on the game PC: {{code}}",
       "reconnecting": "Reconnecting to {{name}}…",
       "linked_one": "{{count}} PC linked",
-      "linked_other": "{{count}} PCs linked"
+      "linked_other": "{{count}} PCs linked",
+      "searching": "Looking for the game PC…",
+      "noAnswer": "Waiting for an answer on the game PC",
+      "version": "Different versions: update both",
+      "refused": "The game PC said no",
+      "paused": "Linking paused"
     },
     "error": {
       "port_busy": "Another program is using port 8789. Close it and try again.",
@@ -1020,7 +1026,8 @@
       "body": "It is the game PC and sends everything (position, raid, quests, screenshots) to {{names}}. The full panel is there.",
       "light": "So the game runs freely, the map does not run here and the window stays in the tray.",
       "showHere": "Open the panel here anyway",
-      "unlink": "Stop passing the information on"
+      "unlink": "Stop passing the information on",
+      "keepOpen": "Do not close MoA on this PC: {{names}} depends on it. The minimap and the phone map now come from the other screen."
     }
   },
   "net": {

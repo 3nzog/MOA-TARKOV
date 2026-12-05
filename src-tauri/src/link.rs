@@ -114,7 +114,9 @@ fn first_contact(home: bool, auto_accept: bool, manual: bool, refused_before: bo
 }
 
 /// "Accept my PCs on the home network on their own" (Settings; on by default).
-static AUTO_ACCEPT_LAN: AtomicBool = AtomicBool::new(true);
+// Off until the window sends the player's own setting (link_set_auto_accept):
+// a request that comes in during the first second is asked, not accepted.
+static AUTO_ACCEPT_LAN: AtomicBool = AtomicBool::new(false);
 
 /// How long a "link this friend" click on the game PC lets that friend's PC in.
 const INVITE_FOR: Duration = Duration::from_secs(180);
@@ -210,8 +212,12 @@ struct ServerState {
     /// without asking again (only a request made by hand on that PC asks).
     blocked: Vec<String>,
     next: u64,
-    /// Latest published state frame per key.
+    /// Latest published state frame per key (and the reader's last raid
+    /// start, O+O list and position, keyed "@event").
     states: HashMap<String, String>,
+    /// When each "@event" frame was kept: a position from another raid is
+    /// not replayed to a PC that links later.
+    kept_at: HashMap<String, Instant>,
     /// Number of the publish each key's frame came from (see `publish_at`).
     published: HashMap<String, u64>,
 }
@@ -327,10 +333,25 @@ impl Server {
         for c in st.conns.values() {
             let _ = c.tx.send(Message::text(frame.clone()));
         }
-        // The last position and O+O list are state too: a PC that links in
-        // the middle of a raid gets them at once.
-        if event == "player-position" || event == "extract-panel" {
-            st.states.insert(format!("@{event}"), frame);
+        // The raid in progress (its start, O+O list and last position) is
+        // state too: a PC that links in the middle of a raid gets it at once.
+        // A new raid, or the end of one, drops what belonged to the last one.
+        match event {
+            "raid-started" | "raid-ended" => {
+                for k in ["@player-position", "@extract-panel", "@raid-started"] {
+                    st.states.remove(k);
+                    st.kept_at.remove(k);
+                }
+                if event == "raid-started" {
+                    st.states.insert("@raid-started".into(), frame);
+                    st.kept_at.insert("@raid-started".into(), Instant::now());
+                }
+            }
+            "player-position" | "extract-panel" => {
+                st.states.insert(format!("@{event}"), frame);
+                st.kept_at.insert(format!("@{event}"), Instant::now());
+            }
+            _ => {}
         }
     }
 
@@ -395,6 +416,26 @@ impl Server {
         }
         (self.cfg.notify)("link-changed", serde_json::to_value(self.status()).unwrap_or(Value::Null));
     }
+}
+
+/// A raid frame older than this is not replayed to a PC that links later
+/// (the longest raids are about 45 minutes).
+const RAID_FRAME_MAX_AGE: Duration = Duration::from_secs(45 * 60);
+
+/// The kept frames in the order a newly linked PC should get them: the
+/// window's state keys (STATE_KEYS order), then the raid start, its O+O list
+/// and the last position. Raid frames older than RAID_FRAME_MAX_AGE are left out.
+fn replay_order<'a>(states: &'a HashMap<String, String>, kept_at: &HashMap<String, Instant>, now: Instant) -> Vec<&'a String> {
+    let fresh = |k: &str| kept_at.get(k).is_none_or(|t| now.saturating_duration_since(*t) < RAID_FRAME_MAX_AGE);
+    let mut out: Vec<&String> = STATE_KEYS.iter().filter_map(|k| states.get(*k)).collect();
+    for k in ["@raid-started", "@extract-panel", "@player-position"] {
+        if fresh(k) {
+            if let Some(f) = states.get(k) {
+                out.push(f);
+            }
+        }
+    }
+    out
 }
 
 /// This PC's networks, from async code: `cfg.nets` can start a PowerShell of
@@ -556,11 +597,14 @@ async fn serve(stream: TcpStream, peer: SocketAddr, state: Arc<Mutex<ServerState
         net::log(format!("anexar: {} ({}) pediu para se anexar", hello.name, peer.ip()));
         (cfg.notify)("link-request", json!({ "id": id, "name": hello.name, "code": hello.code, "ip": peer.ip().to_string() }));
         let wait_until = Instant::now() + ANSWER_WAIT;
-        let accepted = loop {
+        // Only "Recusar" refuses: no answer in time (the window hidden in the
+        // tray, the player away) or the other PC giving up is not a refusal,
+        // and must not block that PC for good.
+        let answer = loop {
             let left = wait_until.saturating_duration_since(Instant::now());
             tokio::select! {
-                r = &mut orx => break r.unwrap_or(false),
-                _ = tokio::time::sleep(left) => break false,
+                r = &mut orx => break r.ok(),
+                _ = tokio::time::sleep(left) => break None,
                 m = source.next() => match m {
                     Some(Ok(Message::Text(t))) => {
                         if let Some(pong) = serde_json::from_str::<Value>(t.as_str()).ok().as_ref().and_then(is_ping) {
@@ -568,13 +612,20 @@ async fn serve(stream: TcpStream, peer: SocketAddr, state: Arc<Mutex<ServerState
                         }
                     }
                     Some(Ok(_)) => {}
-                    _ => break false,
+                    _ => break None,
                 },
             }
         };
         state.lock().unwrap().pending.remove(&id);
         (cfg.notify)("link-request-done", json!({ "id": id }));
-        if !accepted {
+        if answer.is_none() {
+            net::log(format!("anexar: ninguém respondeu ao pedido de {}", hello.name));
+            let _ = tx.send(text(json!({ "t": "no-answer" })));
+            let _ = tx.send(Message::Close(None));
+            let _ = writer.await;
+            return;
+        }
+        if answer == Some(false) {
             net::log(format!("anexar: {} não foi permitido", hello.name));
             {
                 let mut st = state.lock().unwrap();
@@ -614,8 +665,11 @@ async fn serve(stream: TcpStream, peer: SocketAddr, state: Arc<Mutex<ServerState
         let id = st.next;
         st.conns.insert(id, Conn { device: hello.device.clone(), name: hello.name.clone(), tx: tx.clone() });
         // Everything the main PC's window has published so far, under the
-        // same lock as publish(): no update can slip between the two.
-        for frame in st.states.values() {
+        // same lock as publish(): no update can slip between the two. In a
+        // fixed order: the app state first, then the raid (its start before
+        // its O+O list and position), so the linked PC never sees a position
+        // land on the map of the raid before.
+        for frame in replay_order(&st.states, &st.kept_at, Instant::now()) {
             let _ = tx.send(Message::text(frame.clone()));
         }
         id
@@ -682,7 +736,19 @@ pub fn start_client(host: String, port: u16, cfg: ClientCfg) -> ClientHandle {
 enum End {
     Refused,
     Stopped,
+    /// The other PC's app is another version: retrying will not help.
+    Version,
+    /// Nobody answered the request on the other PC in time: ask again later.
+    NoAnswer,
     Lost { reason: String, was_linked: bool },
+}
+
+/// While the connection keeps failing, the log gets the first failure and then
+/// every 20th (each retry wrote a line: the remote diag held nothing else).
+fn log_lost(host: &str, reason: &str, fails: u32) {
+    if fails == 1 || fails.is_multiple_of(20) {
+        net::log(format!("anexar: conexão com {host} caiu ({reason}){}", if fails > 1 { format!(" ×{fails}") } else { String::new() }));
+    }
 }
 
 async fn client_loop(host: String, port: u16, cfg: Arc<ClientCfg>, code: String, mut stop: watch::Receiver<bool>) {
@@ -696,6 +762,7 @@ async fn client_loop(host: String, port: u16, cfg: Arc<ClientCfg>, code: String,
         (cfg.emit)("link-client", v);
     };
     let mut backoff = Duration::from_secs(1);
+    let mut fails = 0u32;
     loop {
         if *stop.borrow() {
             break;
@@ -708,8 +775,22 @@ async fn client_loop(host: String, port: u16, cfg: Arc<ClientCfg>, code: String,
                 status("refused", json!({}));
                 break;
             }
+            End::Version => {
+                net::log(format!("anexar: o PC {host} tem outra versão do MoA"));
+                status("version", json!({}));
+                break;
+            }
+            End::NoAnswer => {
+                net::log(format!("anexar: ninguém respondeu no PC {host}; pergunta de novo em 1 min"));
+                status("no-answer", json!({}));
+                tokio::select! {
+                    _ = stop.changed() => break,
+                    _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+                }
+            }
             End::Lost { reason, was_linked } => {
-                net::log(format!("anexar: conexão com {host} caiu ({reason})"));
+                fails = if was_linked { 1 } else { fails + 1 };
+                log_lost(&host, &reason, fails);
                 status("lost", json!({ "reason": reason }));
                 if was_linked {
                     backoff = Duration::from_secs(1);
@@ -787,8 +868,12 @@ async fn session(
             }
             Some("refused") => return End::Refused,
             Some("forgotten") => return End::Refused,
+            Some("no-answer") => return End::NoAnswer,
             Some("error") => {
                 let code = v.get("code").and_then(|c| c.as_str()).unwrap_or("error");
+                if code == "bad_hello" {
+                    return End::Version;
+                }
                 return lost(code, linked);
             }
             Some("event") if linked => {
@@ -1035,8 +1120,27 @@ pub async fn link_find(timeout_ms: Option<u64>) -> Vec<FoundLink> {
     let wait = Duration::from_millis(timeout_ms.unwrap_or(1500).clamp(300, 5000));
     let binds = nets.iter().map(|n| (n.ip, vec![SocketAddr::from((n.broadcast(), LINK_DISCOVERY_PORT))])).collect();
     let found = ask(binds, wait, nets, false).await;
-    net::log(format!("anexar: busca achou {} PC(s)", found.len()));
+    log_search(&found, Instant::now());
     found
+}
+
+/// What the last searches found, and when that was logged.
+static LAST_SEARCH: Mutex<Option<(Vec<String>, Instant)>> = Mutex::new(None);
+const SEARCH_LOG_EVERY: Duration = Duration::from_secs(10 * 60);
+
+/// The screen PC searches every few seconds: the log gets a line only when the
+/// PCs found change, and otherwise once every 10 minutes (one line every 8 s
+/// filled the remote diag with nothing else).
+fn log_search(found: &[FoundLink], now: Instant) {
+    let mut names: Vec<String> = found.iter().map(|f| format!("{}@{}", f.name, f.host)).collect();
+    names.sort();
+    let mut last = LAST_SEARCH.lock().unwrap();
+    let changed = last.as_ref().is_none_or(|(n, at)| *n != names || now.saturating_duration_since(*at) >= SEARCH_LOG_EVERY);
+    if changed {
+        let list = found.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ");
+        net::log(format!("anexar: busca achou {} PC(s){}", found.len(), if list.is_empty() { String::new() } else { format!(": {list}") }));
+        *last = Some((names, now));
+    }
 }
 
 /// This PC's own id for linking (random, kept in the app's data folder).
@@ -1107,6 +1211,24 @@ pub fn link_disconnect() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_new_pc_gets_the_raid_in_order_and_never_an_old_position() {
+        let now = Instant::now();
+        let mut states = HashMap::new();
+        let mut kept_at = HashMap::new();
+        for k in ["@player-position", "@extract-panel", "@raid-started", "progress", "squad"] {
+            states.insert(k.to_string(), k.to_string());
+        }
+        kept_at.insert("@raid-started".to_string(), now);
+        kept_at.insert("@extract-panel".to_string(), now);
+        kept_at.insert("@player-position".to_string(), now);
+        let order: Vec<&str> = replay_order(&states, &kept_at, now).into_iter().map(|s| s.as_str()).collect();
+        assert_eq!(order, ["progress", "squad", "@raid-started", "@extract-panel", "@player-position"]);
+        // An hour later the raid frames are not replayed.
+        let later = now + Duration::from_secs(60 * 60);
+        let order: Vec<&str> = replay_order(&states, &kept_at, later).into_iter().map(|s| s.as_str()).collect();
+        assert_eq!(order, ["progress", "squad"]);
+    }
     use super::*;
 
     /// A click on a friend in the party, on the game PC, lets that friend's

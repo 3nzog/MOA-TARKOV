@@ -33,12 +33,16 @@ export function PairingProvider({ children }: { children: ReactNode }) {
       if (applied.current === key || !selfId) return;
       applied.current = key;
       const otherPc = squad.pcs?.[other];
-      if (game === selfId) {
-        link.setMode('game');
+      const gameHere = game === selfId;
+      // Keep 'auto' when the choice is what the game's logs already say about
+      // this PC: a fixed role saved here once outlived the setup (a game PC
+      // stuck as a screen, searching forever). A choice against the logs is
+      // the player's word, kept as a fixed role.
+      link.setMode(link.hasGame === gameHere ? 'auto' : gameHere ? 'game' : 'screen');
+      if (gameHere) {
         await linkInvite(otherPc?.ips.map((x) => x.ip) ?? []).catch(() => undefined);
         setStage({ kind: 'done', with: other, name: nameOf(other), game: true });
       } else {
-        link.setMode('screen');
         setStage({ kind: 'done', with: other, name: nameOf(other), game: false });
         const mine = await netLocalIps().catch(() => []);
         const ips = otherPc?.ips ?? [];
@@ -67,6 +71,9 @@ export function PairingProvider({ children }: { children: ReactNode }) {
     for (const [from, msg] of Object.entries(squad.pairs ?? {})) {
       if (msg.to !== selfId || sameStep(seen.current[from], msg)) continue;
       seen.current[from] = msg;
+      // Every step expires like the invite: a step re-sent after the other
+      // app restarted must not pop the dialog again or undo a later fix.
+      if (now - msg.at > PAIR_FOR_MS * 2) continue;
       const mine = started.current;
       switch (msg.step) {
         case 'invite':
@@ -96,7 +103,11 @@ export function PairingProvider({ children }: { children: ReactNode }) {
           if (mine?.id === msg.id) setStage({ kind: 'declined', with: from, name: nameOf(from) });
           break;
         case 'game':
-          if (msg.game) decide({ game: msg.game, at: msg.at, by: from }, msg.id, from);
+          if (msg.game) {
+            decide({ game: msg.game, at: msg.at, by: from }, msg.id, from);
+            // Done: this PC stops repeating its last step to the party.
+            sendPair(null);
+          }
           break;
       }
     }
@@ -138,6 +149,9 @@ export function PairingProvider({ children }: { children: ReactNode }) {
       const at = Date.now();
       sendPair({ id: stage.id, to: stage.with, step: 'game', game, at });
       decide({ game, at, by: selfId }, stage.id, stage.with);
+      // The other app gets the choice with the next party message; after
+      // that this PC has nothing more to say.
+      window.setTimeout(() => sendPair(null), PAIR_FOR_MS);
     },
     [stage, selfId, sendPair, decide],
   );

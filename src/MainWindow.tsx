@@ -10,6 +10,8 @@ import { PairingProvider } from './link/PairingProvider';
 import { useWebviewMemory } from './app/webviewMemory';
 import ErrorBoundary from './app/ErrorBoundary';
 import CloseAsk from './shell/CloseAsk';
+import LinkRequestDialog from './link/LinkRequestDialog';
+import PairDialog from './link/PairDialog';
 
 /**
  * While another window (the game) has the focus, this one holds still: the
@@ -76,6 +78,9 @@ function MainShell() {
       <SquadProvider>
         <PairingProvider>
           <Main />
+          {/* Here, not in App: the game PC in relay mode answers them too. */}
+          <LinkRequestDialog />
+          <PairDialog />
           <CloseAsk />
         </PairingProvider>
       </SquadProvider>

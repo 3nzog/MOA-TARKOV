@@ -970,14 +970,20 @@
       "body": "{{name}} ({{ip}}) quer mostrar o jogo deste PC: mapa, posição, extrações e missões.",
       "check": "Só permita se for seu. Confira se o código na tela dele é:",
       "allow": "Permitir",
-      "refuse": "Recusar"
+      "refuse": "Recusar",
+      "notify": "{{name}} quer se anexar a este PC: responda na janela do MoA."
     },
     "chip": {
       "showing": "Tela de {{name}}",
       "confirm": "Confirme no PC do jogo: {{code}}",
       "reconnecting": "Reconectando a {{name}}…",
       "linked_one": "{{count}} PC anexado",
-      "linked_other": "{{count}} PCs anexados"
+      "linked_other": "{{count}} PCs anexados",
+      "searching": "Procurando o PC do jogo…",
+      "noAnswer": "Esperando resposta no PC do jogo",
+      "version": "Versões diferentes: atualize os dois",
+      "refused": "O PC do jogo recusou",
+      "paused": "Anexar pausado"
     },
     "error": {
       "port_busy": "Outro programa está usando a porta 8789. Feche-o e tente de novo.",
@@ -1020,7 +1026,8 @@
       "body": "Ele é o PC do jogo e manda tudo (posição, raid, missões, prints) para {{names}}. O painel completo fica lá.",
       "light": "Pra não pesar no jogo, o mapa não roda aqui e a janela fica escondida na bandeja.",
       "showHere": "Abrir o painel aqui mesmo",
-      "unlink": "Parar de passar as informações"
+      "unlink": "Parar de passar as informações",
+      "keepOpen": "Não feche o MoA neste PC: a tela de {{names}} depende dele. O minimapa e o mapa do celular passam a vir da outra tela."
     }
   },
   "net": {

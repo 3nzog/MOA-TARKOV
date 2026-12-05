@@ -25,7 +25,11 @@ export interface FoundLink {
   name: string;
 }
 
-export type LinkClientState = 'connecting' | 'pending' | 'linked' | 'lost' | 'refused' | 'off';
+/**
+ * 'no-answer': nobody answered on the game PC in time (asked again in a minute);
+ * 'version': the game PC runs another version of MoA (update both).
+ */
+export type LinkClientState = 'connecting' | 'pending' | 'linked' | 'lost' | 'refused' | 'no-answer' | 'version' | 'off';
 
 export interface LinkClientStatus {
   state: LinkClientState;
@@ -115,18 +119,16 @@ export function isLanIp(ip: string): boolean {
 }
 
 /**
- * Which found game PC the automatic search may link to: the one it showed
- * before (by name; its IP may have changed), else one in the same house. A PC
- * only reachable over Radmin (other players' PCs too) is linked by hand, and
- * one that refused is never asked again on its own.
+ * Which found game PC the automatic search may link to: the one it linked to
+ * before (by name; its IP may have changed) and only that one, so a sibling's
+ * or a LAN party's PC is never picked instead; with none saved yet, one in the
+ * same house. A PC only reachable over Radmin (other players' PCs too) is
+ * linked by hand, and one that refused is never asked again on its own.
  */
 export function pickAutoTarget(found: FoundLink[], prefs: Pick<LinkPrefs, 'target' | 'refused'>): FoundLink | null {
   const ok = found.filter((f) => !prefs.refused.includes(f.name));
   const want = prefs.target;
-  if (want) {
-    const same = ok.find((f) => f.name === want.name);
-    if (same) return same;
-  }
+  if (want) return ok.find((f) => f.name === want.name) ?? null;
   return ok.find((f) => isLanIp(f.host)) ?? null;
 }
 

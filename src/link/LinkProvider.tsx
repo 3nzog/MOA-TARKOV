@@ -34,8 +34,30 @@ import {
 } from './linkApi';
 import { LinkCtx, type LinkApi } from './useLink';
 import { netLog } from '../net/netApi';
+import i18n from 'i18next';
 
 const SEARCH_EVERY_MS = 8000;
+
+const inTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+/** A PC asks to link: the window comes up and Windows shows a notification. */
+async function showForRequest(name: string) {
+  if (!inTauri()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('main_show');
+  } catch {
+    /* the dialog still waits in the window */
+  }
+  try {
+    const n = await import('@tauri-apps/plugin-notification');
+    let ok = await n.isPermissionGranted();
+    if (!ok) ok = (await n.requestPermission()) === 'granted';
+    if (ok) n.sendNotification({ title: 'Tarkov MoA', body: i18n.t('link.request.notify', { name }) });
+  } catch {
+    /* no notifications here */
+  }
+}
 /** Lost this long: look for the game PC again (its IP may have changed). */
 const REFIND_AFTER_MS = 20000;
 
@@ -47,6 +69,9 @@ export function LinkProvider({ children }: { children: ReactNode }) {
   const [requests, setRequests] = useState<LinkRequest[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [hasGame, setHasGame] = useState<boolean | null>(null);
+  // "Desanexar" pauses linking for this session only: the mode and the saved
+  // game PC stay (saving "off" left PCs unlinked for good, never knowing why).
+  const [paused, setPaused] = useState(false);
   const prefsRef = useRef(prefs);
   const clientRef = useRef(client);
   const lostSince = useRef<number | null>(null);
@@ -68,7 +93,7 @@ export function LinkProvider({ children }: { children: ReactNode }) {
   }, [available]);
 
   const role: 'game' | 'screen' | 'off' | null =
-    prefs.mode === 'off'
+    paused || prefs.mode === 'off'
       ? 'off'
       : prefs.mode === 'game' || prefs.mode === 'screen'
         ? prefs.mode
@@ -85,7 +110,12 @@ export function LinkProvider({ children }: { children: ReactNode }) {
     let alive = true;
     void (async () => {
       const subs = await Promise.all([
-        onLinkRequest((r) => setRequests((list) => (list.some((x) => x.id === r.id) ? list : [...list, r]))),
+        onLinkRequest((r) => {
+          setRequests((list) => (list.some((x) => x.id === r.id) ? list : [...list, r]));
+          // The window may be hidden in the tray (or in relay mode): bring it
+          // up, and say so in Windows too, or the request times out unseen.
+          void showForRequest(r.name);
+        }),
         onLinkRequestDone((id) => setRequests((list) => list.filter((x) => x.id !== id))),
         onLinkChanged((s) => setHost((cur) => ({ ...s, firewall: cur?.firewall ?? s.firewall }))),
         onLinkClient((s) => {
@@ -174,7 +204,9 @@ export function LinkProvider({ children }: { children: ReactNode }) {
       if (busy) return;
       const c = clientRef.current;
       const lostLong = c?.state === 'lost' && lostSince.current !== null && Date.now() - lostSince.current > REFIND_AFTER_MS;
+      // A game PC on another version is not asked again until one updates.
       const idle = !c || c.state === 'off' || c.state === 'refused';
+      if (c?.state === 'version') return;
       if (!idle && !lostLong) return;
       busy = true;
       try {
@@ -197,8 +229,15 @@ export function LinkProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(id);
   }, [available, role, connectTo]);
 
-  // By hand (Settings): asks even a PC that refused before.
-  const connect = useCallback((to: FoundLink) => connectTo(to, true), [connectTo]);
+  // By hand (Settings): asks even a PC that refused before, and ends a pause.
+  const connect = useCallback(
+    (to: FoundLink) => {
+      setPaused(false);
+      return connectTo(to, true);
+    },
+    [connectTo],
+  );
+  const resume = useCallback(() => setPaused(false), []);
 
   const setMode = useCallback(
     (mode: LinkMode) => {
@@ -231,9 +270,10 @@ export function LinkProvider({ children }: { children: ReactNode }) {
     setLinkedViewer(false);
     clientRef.current = null;
     setClient(null);
-    // Unlinking by hand: stop looking on its own too.
-    update({ ...prefsRef.current, target: null, mode: prefsRef.current.mode === 'auto' ? 'off' : prefsRef.current.mode });
-  }, [update]);
+    // Unlinking by hand pauses linking for this session (no search, no
+    // hosting); the mode and the game PC are kept for the next start.
+    setPaused(true);
+  }, []);
 
   const answer = useCallback(async (id: string, accept: boolean) => {
     setRequests((list) => list.filter((x) => x.id !== id));
@@ -255,6 +295,8 @@ export function LinkProvider({ children }: { children: ReactNode }) {
       client,
       requests,
       error,
+      paused,
+      resume,
       setMode,
       setAutoAcceptLan,
       setAllowLinks,
@@ -264,7 +306,7 @@ export function LinkProvider({ children }: { children: ReactNode }) {
       answer,
       forget,
     }),
-    [available, prefs, role, hasGame, host, client, requests, error, setMode, setAutoAcceptLan, setAllowLinks, find, connect, disconnect, answer, forget],
+    [available, prefs, role, hasGame, host, client, requests, error, paused, resume, setMode, setAutoAcceptLan, setAllowLinks, find, connect, disconnect, answer, forget],
   );
   return <LinkCtx.Provider value={api}>{children}</LinkCtx.Provider>;
 }

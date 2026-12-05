@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import type { Station } from '../progression/types';
 import type { LocalProgress } from '../state/localProgress';
 import type { PlannerState } from '../state/planner';
+import { isLinkedViewer } from '../link/linkApi';
 import {
   applyPushedTasks,
   applyRemoteTasks,
@@ -282,7 +283,9 @@ export function useTracker(o: Options) {
   useEffect(() => {
     const prev = prevOverrides.current;
     prevOverrides.current = o.progress.overrides;
-    if (!pushing || prev === o.progress.overrides) return;
+    // A linked screen gets the game PC's state through the link: pushing those
+    // changes from here would send stale values when the link (re)attaches.
+    if (!pushing || prev === o.progress.overrides || isLinkedViewer()) return;
     const items = changedOverrides(prev, o.progress.overrides).map((u) => ({ kind: 'task' as const, ...u }));
     if (items.length > 0) writeCache((c) => ({ ...c, outbox: enqueue(c.outbox, items) }));
   }, [o.progress.overrides, pushing, writeCache]);
@@ -292,7 +295,7 @@ export function useTracker(o: Options) {
   useEffect(() => {
     const prev = prevLevel.current;
     prevLevel.current = o.progress.playerLevel;
-    if (!pushing || !o.progress.levelSet || prev === o.progress.playerLevel) return;
+    if (!pushing || !o.progress.levelSet || prev === o.progress.playerLevel || isLinkedViewer()) return;
     const level = o.progress.playerLevel;
     writeCache((c) => ({
       ...c,
@@ -305,7 +308,7 @@ export function useTracker(o: Options) {
   useEffect(() => {
     const prev = prevChecked.current;
     prevChecked.current = o.checkedObjectives;
-    if (!pushing || prev === o.checkedObjectives) return;
+    if (!pushing || prev === o.checkedObjectives || isLinkedViewer()) return;
     const before = new Set(prev);
     const now = new Set(o.checkedObjectives);
     const toggled = [...new Set([...prev, ...o.checkedObjectives])].filter((id) => before.has(id) !== now.has(id));

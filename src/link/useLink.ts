@@ -18,6 +18,10 @@ export interface LinkApi {
   requests: LinkRequest[];
   /** A short error code from the last action ("port_busy", "bad_ip"…). */
   error: string | null;
+  /** Linking paused by hand for this session ("Desanexar"): no search, no hosting. */
+  paused: boolean;
+  /** Ends the pause: back to what the mode says. */
+  resume: () => void;
   setMode: (mode: LinkMode) => void;
   setAutoAcceptLan: (on: boolean) => void;
   setAllowLinks: (on: boolean) => Promise<void>;

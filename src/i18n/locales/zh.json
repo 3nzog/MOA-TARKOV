@@ -970,14 +970,20 @@
       "body": "{{name}}（{{ip}}）想显示这台电脑的游戏：地图、位置、撤离点和任务。",
       "check": "只有是你自己的电脑才允许。确认它屏幕上的代码是：",
       "allow": "允许",
-      "refuse": "拒绝"
+      "refuse": "拒绝",
+      "notify": "{{name}} 想关联这台电脑：请在 MoA 窗口中回应。"
     },
     "chip": {
       "showing": "{{name}} 的副屏",
       "confirm": "请在游戏电脑上确认：{{code}}",
       "reconnecting": "正在重连 {{name}}…",
       "linked_other": "已关联 {{count}} 台电脑",
-      "linked_one": "已关联 {{count}} 台电脑"
+      "linked_one": "已关联 {{count}} 台电脑",
+      "searching": "正在寻找游戏电脑…",
+      "noAnswer": "等待游戏电脑回应",
+      "version": "版本不同：请都更新",
+      "refused": "游戏电脑拒绝了",
+      "paused": "关联已暂停"
     },
     "error": {
       "port_busy": "其他程序占用了端口 8789。关闭它后再试。",
@@ -1020,7 +1026,8 @@
       "body": "它是游戏电脑，把一切（位置、战局、任务、截图）发送到 {{names}}。完整面板在那边。",
       "light": "为了不影响游戏，这里不运行地图，窗口留在托盘中。",
       "showHere": "仍在这里打开面板",
-      "unlink": "停止传送信息"
+      "unlink": "停止传送信息",
+      "keepOpen": "不要关闭这台电脑上的 MoA：{{names}} 依赖它。小地图和手机地图现在由另一块屏幕提供。"
     }
   },
   "net": {

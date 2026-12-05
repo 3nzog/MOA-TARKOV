@@ -1,4 +1,7 @@
-// Title-bar chip: which PC this one shows, or how many PCs show this one.
+// Title-bar chip: which PC this one shows, or how many PCs show this one. On
+// the extra screen it is always there, saying why it is not linked when it is
+// not (looking, nobody answered, another version, refused, paused): a screen
+// that silently shows nothing was impossible to troubleshoot.
 import { useTranslation } from 'react-i18next';
 import { Desktop } from '@phosphor-icons/react';
 import { useLink } from './useLink';
@@ -9,13 +12,28 @@ export default function LinkChip({ onOpen }: { onOpen?: () => void }) {
   const link = useLink();
   const c = link.client;
   let label: string | null = null;
-  let tone = 'on';
-  if (c && c.state !== 'off' && c.state !== 'refused') {
-    const name = c.name ?? link.prefs.target?.name ?? c.host;
-    if (c.state === 'linked') label = t('link.chip.showing', { name });
+  let tone: 'on' | 'wait' | 'off' = 'on';
+  const name = c?.name ?? link.prefs.target?.name ?? c?.host ?? '';
+  if (link.role === 'screen' || (c && c.state !== 'off')) {
+    if (link.paused) {
+      label = t('link.chip.paused');
+      tone = 'off';
+    } else if (!c || c.state === 'off') {
+      label = t('link.chip.searching');
+      tone = 'wait';
+    } else if (c.state === 'linked') label = t('link.chip.showing', { name });
     else if (c.state === 'pending') {
       label = t('link.chip.confirm', { code: c.code });
       tone = 'wait';
+    } else if (c.state === 'no-answer') {
+      label = t('link.chip.noAnswer');
+      tone = 'wait';
+    } else if (c.state === 'version') {
+      label = t('link.chip.version');
+      tone = 'off';
+    } else if (c.state === 'refused') {
+      label = t('link.chip.refused');
+      tone = 'off';
     } else {
       label = t('link.chip.reconnecting', { name });
       tone = 'wait';
@@ -23,10 +41,10 @@ export default function LinkChip({ onOpen }: { onOpen?: () => void }) {
   } else if (link.host?.hosting && link.host.connected.length > 0) {
     label = t('link.chip.linked', { count: link.host.connected.length });
   }
-  if (!label) return null;
+  if (!label || link.role === 'off' && !link.paused) return null;
   return (
     <button type="button" className={`link-chip link-chip--${tone}`} onClick={onOpen} title={label}>
-      <Desktop weight="duotone" />
+      <Desktop weight={tone === 'on' ? 'fill' : 'regular'} />
       <span>{label}</span>
     </button>
   );

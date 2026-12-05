@@ -77,33 +77,44 @@
   align-self: stretch;
 }
 
+/* Status pill: dot-and-word (21st.dev Status Badge). on = linked (live),
+   wait = working on it (warn), off = needs the player (neutral). */
 .link-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 280px;
   height: 24px;
   margin-right: 8px;
   padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--live) 45%, var(--border));
-  background: color-mix(in srgb, var(--live) 12%, transparent);
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--live) 22%, transparent);
+  background: var(--live-soft);
   color: var(--text);
   font-size: var(--fs-micro);
+  font-weight: 500;
   white-space: nowrap;
-  max-width: 280px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   cursor: pointer;
 }
+.link-chip svg { flex: none; font-size: 14px; color: var(--live); }
+.link-chip:hover:not(:disabled) { border-color: color-mix(in srgb, var(--live) 40%, transparent); background: var(--live-soft); }
 .link-chip span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .link-chip--wait {
-  border-color: color-mix(in srgb, var(--warn) 55%, var(--border));
-  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  border-color: color-mix(in srgb, var(--warn) 24%, transparent);
+  background: var(--warn-soft);
 }
-
+.link-chip--wait svg { color: var(--warn); }
+.link-chip--wait:hover:not(:disabled) { border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
+.link-chip--off {
+  border-color: var(--border);
+  background: var(--hover);
+  color: var(--text-dim);
+}
+.link-chip--off svg { color: var(--text-faint); }
+.link-chip--off:hover:not(:disabled) { border-color: var(--border-strong); background: var(--pressed); }
 .conn-test {
   display: flex;
   flex-direction: column;

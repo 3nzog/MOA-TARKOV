@@ -317,9 +317,31 @@ pub fn set_log_dir(dir: PathBuf) {
 pub fn log_tail(max: usize) -> Vec<String> {
     let Some(path) = log_path_cell().lock().unwrap().clone() else { return Vec::new() };
     let Ok(text) = std::fs::read_to_string(&path) else { return Vec::new() };
-    let wanted = |l: &&str| ["prints:", "anexar:", "celular:", "party:"].iter().any(|k| l.contains(k));
-    let lines: Vec<&str> = text.lines().filter(wanted).collect();
-    lines[lines.len().saturating_sub(max)..].iter().map(|l| l.to_string()).collect()
+    tail_by_kind(&text, max)
+}
+
+/// The newest lines of each kind with a share each (prints 25, linking 20,
+/// party 10, phone 5 of 60), in file order: one chatty kind can no longer push
+/// the others out of the remote diag.
+pub fn tail_by_kind(text: &str, max: usize) -> Vec<String> {
+    const KINDS: [(&str, usize); 4] = [("prints:", 25), ("anexar:", 20), ("party:", 10), ("celular:", 5)];
+    let total: usize = KINDS.iter().map(|(_, n)| n).sum();
+    let lines: Vec<&str> = text.lines().collect();
+    let mut keep = vec![false; lines.len()];
+    for (kind, share) in KINDS {
+        let quota = (share * max).div_ceil(total);
+        let mut left = quota;
+        for (i, l) in lines.iter().enumerate().rev() {
+            if left == 0 {
+                break;
+            }
+            if l.contains(kind) {
+                keep[i] = true;
+                left -= 1;
+            }
+        }
+    }
+    lines.iter().zip(keep).filter(|(_, k)| *k).map(|(l, _)| l.to_string()).collect()
 }
 
 /// Reads up to the whole log (512 KB): on a blocking thread, not the window's.
@@ -407,6 +429,26 @@ pub async fn net_local_ips() -> Vec<NetInfo> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_diag_tail_keeps_every_kind() {
+        let mut text = String::new();
+        for i in 0..30 {
+            text.push_str(&format!("t prints: print {i}\n"));
+        }
+        for i in 0..500 {
+            text.push_str(&format!("t anexar: busca achou 1 PC(s) {i}\n"));
+        }
+        text.push_str("t party: entrou\nt celular: aberto\nt other: ignored\n");
+        let tail = tail_by_kind(&text, 60);
+        assert_eq!(tail.iter().filter(|l| l.contains("prints:")).count(), 25);
+        assert_eq!(tail.iter().filter(|l| l.contains("anexar:")).count(), 20);
+        assert!(tail.iter().any(|l| l.contains("party:")) && tail.iter().any(|l| l.contains("celular:")));
+        assert!(!tail.iter().any(|l| l.contains("other:")));
+        // The newest of each kind, in file order.
+        assert!(tail.iter().any(|l| l.ends_with("print 29")));
+        assert!(!tail.iter().any(|l| l.ends_with("print 0")));
+        assert!(tail.last().unwrap().contains("celular:"));
+    }
     use super::*;
 
     #[test]

@@ -88,8 +88,6 @@ import { setAppearance, useAppearance } from './appearance/useAppearance';
 import Intro from './intro/Intro';
 import TitleBar from './shell/TitleBar';
 import { SUPPORTED_MAP_NAMES } from './map/mapDefs';
-import LinkRequestDialog from './link/LinkRequestDialog';
-import PairDialog from './link/PairDialog';
 import { useMirroredState, usePublishState } from './link/linkState';
 import { normalizeTraderLevels, setTraderLevels, useTraderLevels } from './gunsmith/availability';
 import { replacePresets, usePresets } from './gunsmith/presets';
@@ -1042,8 +1040,6 @@ function App() {
           setSettingsOpen(true);
         }}
       />
-      <LinkRequestDialog />
-      <PairDialog />
       {intro && <Intro key={intro} replay={intro === 'replay'} onDone={() => setIntro(null)} />}
       <Toast message={toast} onDismiss={dismissToast} />
       {priceScan.result && !onMarketTab && <PriceScanCard result={priceScan.result} onClose={priceScan.clear} uses={itemUses} />}
