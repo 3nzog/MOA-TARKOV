@@ -193,7 +193,9 @@
       "keyField": "Chave da API do TarkovTracker",
       "saveKey": "Salvar chave",
       "keyFieldHint": "Pegue em tarkovtracker.org → Settings → API Tokens (marque \"ler progresso\" e, se quiser enviar, \"gravar progresso\"). Ela é conferida com o TarkovTracker antes de ser guardada; o campo se apaga ao salvar.",
-      "orWindow": "Prefiro digitar numa janela separada"
+      "orWindow": "Prefiro digitar numa janela separada",
+      "old": "O TarkovTracker ainda tem o seu personagem de antes de começar do zero. Zere lá; até isso, nada de lá é usado aqui.",
+      "useOld": "Usar mesmo assim"
     },
     "squadServer": {
       "title": "Servidor do esquadrão (avançado)",
@@ -951,6 +953,31 @@
       "confirmed": "Data do wipe confirmada: {{date}}.",
       "tomorrow": "O wipe é amanhã: {{name}}.",
       "today": "Hoje é dia de wipe: {{name}}."
+    },
+    "turn": {
+      "title": "Season nova: começar do zero?",
+      "body": "A {{name}} começou. Se você joga com o personagem da season, o jogo zerou suas missões, hideout e stash, e o Tarkov MoA ainda está com os de antes.",
+      "titleManual": "Começar do zero?",
+      "bodyManual": "Para quando seu personagem recomeça: depois de um wipe ou de zerar o perfil. Nada muda no jogo.",
+      "goes": "Volta a zero:",
+      "quests_one": "{{count}} missão",
+      "quests_other": "{{count}} missões",
+      "stations_one": "{{count}} estação do hideout",
+      "stations_other": "{{count}} estações do hideout",
+      "items_one": "{{count}} item separado",
+      "items_other": "{{count}} itens separados",
+      "keys_one": "{{count}} chave",
+      "keys_other": "{{count}} chaves",
+      "faction": "Facção do personagem novo",
+      "tracker": "Você usa o TarkovTracker: zere seu progresso lá também. Até lá, o app ignora o progresso antigo que está nele.",
+      "stays": "O histórico de raids e os presets de arma ficam. Dá para desfazer por 14 dias em {{where}}.",
+      "keep": "Deixar como está",
+      "go": "Começar do zero",
+      "done": "Missões, hideout, itens e chaves voltaram a zero. Para desfazer: {{where}}.",
+      "open": "Começar do zero…",
+      "undo": "Trazer de volta o progresso de antes",
+      "undone": "Seu progresso de antes voltou.",
+      "offer": "O app ainda está com o seu progresso de antes da {{name}}."
     }
   },
   "prices": {

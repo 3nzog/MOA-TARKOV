@@ -193,7 +193,9 @@
       "keyField": "TarkovTracker API 密钥",
       "saveKey": "保存密钥",
       "keyFieldHint": "在 tarkovtracker.org → Settings → API Tokens 获取（勾选“读取进度”，要上传再勾选“写入进度”）。保存前会先向 TarkovTracker 验证；保存后输入框会清空。",
-      "orWindow": "我想在单独的窗口里输入"
+      "orWindow": "我想在单独的窗口里输入",
+      "old": "TarkovTracker 里还是你从零开始之前的角色。请在那里重置；在此之前，这里不会使用那里的数据。",
+      "useOld": "仍然使用"
     },
     "squadServer": {
       "title": "小队服务器(高级)",
@@ -951,6 +953,31 @@
       "confirmed": "清档日期已确认：{{date}}。",
       "tomorrow": "明天清档：{{name}}。",
       "today": "今天是清档日：{{name}}。"
+    },
+    "turn": {
+      "title": "新赛季：从零开始？",
+      "body": "{{name}} 已开始。如果你玩的是赛季角色，游戏已重置你的任务、藏身处和仓库，而 Tarkov MoA 里还是之前的。",
+      "titleManual": "从零开始？",
+      "bodyManual": "当你的角色重新开始时使用：清档或重置角色之后。游戏内不会有任何变化。",
+      "goes": "将清零：",
+      "quests_one": "{{count}} 个任务",
+      "quests_other": "{{count}} 个任务",
+      "stations_one": "{{count}} 个藏身处设施",
+      "stations_other": "{{count}} 个藏身处设施",
+      "items_one": "{{count}} 件已备物品",
+      "items_other": "{{count}} 件已备物品",
+      "keys_one": "{{count}} 把钥匙",
+      "keys_other": "{{count}} 把钥匙",
+      "faction": "新角色的阵营",
+      "tracker": "你在使用 TarkovTracker：请在那里也重置进度。在此之前，应用会忽略那里的旧进度。",
+      "stays": "战局记录和武器预设会保留。14 天内可在“{{where}}”撤销。",
+      "keep": "保持不变",
+      "go": "从零开始",
+      "done": "任务、藏身处、物品和钥匙已清零。撤销：{{where}}。",
+      "open": "从零开始…",
+      "undo": "恢复之前的进度",
+      "undone": "已恢复之前的进度。",
+      "offer": "应用里还是你在 {{name}} 之前的进度。"
     }
   },
   "prices": {

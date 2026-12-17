@@ -193,7 +193,9 @@
       "keyField": "TarkovTracker API key",
       "saveKey": "Save key",
       "keyFieldHint": "Get it at tarkovtracker.org → Settings → API Tokens (tick \"read progress\" and, to send, \"write progress\"). It is checked with TarkovTracker before it is kept; the field empties when saved.",
-      "orWindow": "I'd rather type it in a separate window"
+      "orWindow": "I'd rather type it in a separate window",
+      "old": "TarkovTracker still has your character from before you started from zero. Reset it there; until then, nothing from it is used here.",
+      "useOld": "Use it anyway"
     },
     "squadServer": {
       "title": "Squad server (advanced)",
@@ -951,6 +953,31 @@
       "confirmed": "Wipe date confirmed: {{date}}.",
       "tomorrow": "The wipe is tomorrow: {{name}}.",
       "today": "Today is wipe day: {{name}}."
+    },
+    "turn": {
+      "title": "New season: start from zero?",
+      "body": "{{name}} has started. If you play the seasonal character, the game reset your quests, hideout and stash, and Tarkov MoA still has the ones from before.",
+      "titleManual": "Start from zero?",
+      "bodyManual": "For when your character starts over: after a wipe or a profile reset. Nothing changes in the game.",
+      "goes": "Goes back to zero:",
+      "quests_one": "{{count}} quest",
+      "quests_other": "{{count}} quests",
+      "stations_one": "{{count}} hideout station",
+      "stations_other": "{{count}} hideout stations",
+      "items_one": "{{count}} item set aside",
+      "items_other": "{{count}} items set aside",
+      "keys_one": "{{count}} key",
+      "keys_other": "{{count}} keys",
+      "faction": "New character's faction",
+      "tracker": "You use TarkovTracker: reset your progress there too. Until then, the app ignores the old progress it has.",
+      "stays": "Raid history and weapon presets stay. You can undo this for 14 days in {{where}}.",
+      "keep": "Leave it as it is",
+      "go": "Start from zero",
+      "done": "Quests, hideout, items and keys are back to zero. To undo: {{where}}.",
+      "open": "Start from zero…",
+      "undo": "Bring back the progress from before",
+      "undone": "Your progress from before is back.",
+      "offer": "The app still has your progress from before {{name}}."
     }
   },
   "prices": {

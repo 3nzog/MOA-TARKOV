@@ -76,6 +76,11 @@ export function savePlanner(p: PlannerState): void {
   }
 }
 
+/** A new character: nothing ticked, built, set aside or owned. How it is shown stays. */
+export function startOverPlanner(p: PlannerState, since: number): PlannerState {
+  return { ...EMPTY_PLANNER, needsScope: p.needsScope, includeHideout: p.includeHideout, wipeStart: since };
+}
+
 export function toggleIn(list: string[], id: string): string[] {
   return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 }

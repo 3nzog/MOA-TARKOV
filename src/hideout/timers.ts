@@ -83,6 +83,11 @@ export function startTimer(t: Omit<HideoutTimer, 'id' | 'startedAt' | 'endsAt'>,
   return timer;
 }
 
+export const hideoutTimers = (): HideoutTimer[] => current;
+
+/** All of them at once: none for a new character, or the ones it had (undo). */
+export const replaceTimers = (next: HideoutTimer[]): void => save(next);
+
 export function removeTimer(id: string): void {
   save(current.filter((x) => x.id !== id));
 }

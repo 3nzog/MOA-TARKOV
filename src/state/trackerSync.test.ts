@@ -12,6 +12,7 @@ import {
   parseRemote,
   parseTrackerCache,
   pendingDiff,
+  stillHeld,
   type TrackerRemote,
 } from './trackerSync';
 import type { Station } from '../progression/types';
@@ -27,6 +28,8 @@ const fresh = (): LocalProgress => ({
   overrides: {},
   remoteCompletedIds: [],
   remoteFailedIds: [],
+  since: null,
+  epoch: 0,
 });
 
 const remote = (over: Partial<TrackerRemote> = {}): TrackerRemote => ({
@@ -150,6 +153,18 @@ describe('TarkovTracker sync', () => {
     expect(c.autoPush).toBe(false);
     expect(parseTrackerCache('{bad')).toMatchObject({ remote: null, autoPush: true });
     expect(Object.keys(c)).not.toContain('token');
+  });
+
+  it('knows when TarkovTracker still has the character from before', () => {
+    const held = ['a', 'b', 'c', 'd'];
+    expect(stillHeld(null, held)).toBe(false);
+    expect(stillHeld([], [])).toBe(false);
+    expect(stillHeld(held, [...held, 'e'])).toBe(true);
+    // Reset there, and one of them already done again.
+    expect(stillHeld(held, ['a'])).toBe(false);
+    expect(stillHeld(held, [])).toBe(false);
+    expect(parseTrackerCache(JSON.stringify({ held })).held).toEqual(held);
+    expect(parseTrackerCache(JSON.stringify({})).held).toBeNull();
   });
 
   it('loads older saved progress without the remote layer', () => {

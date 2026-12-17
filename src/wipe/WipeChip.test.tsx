@@ -11,6 +11,8 @@ const t = (k: string, o?: Record<string, unknown>) => (o ? `${k}(${Object.values
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 'en' } }) }));
 
 import WipeChip from './WipeChip';
+import { useWipe } from './useWipe';
+import type { SeasonTurn } from './useSeasonTurn';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -34,7 +36,10 @@ describe('the countdown in the title bar', () => {
   const toast = vi.fn<(m: string) => void>();
   const chip = () => host.querySelector<HTMLButtonElement>('.wipe-chip');
   const pop = () => host.querySelector('.wipe-pop');
-  const mount = () => act(async () => root.render(<WipeChip notify={toast} />));
+  function Chip({ turn }: { turn?: SeasonTurn }) {
+    return <WipeChip wipe={useWipe()} turn={turn} notify={toast} />;
+  }
+  const mount = (turn?: Partial<SeasonTurn>) => act(async () => root.render(<Chip turn={turn as SeasonTurn | undefined} />));
 
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(2026, 11, 17, 23, 30).getTime() });
@@ -106,6 +111,43 @@ describe('the countdown in the title bar', () => {
     expect(toast.mock.calls.map((c) => c[0])).toContain('wipe.news.started(UNTAR Control)');
     expect(chip()?.textContent).toMatch(/^wipe\.in\(143,~143\)$/);
     expect(chip()?.className).not.toContain('is-near');
+  });
+
+  it('offers to start from zero to who still has the old progress', async () => {
+    const next = { season: 3, name: null, start: '2027-05-16', startIs: 'estimate', end: null, endIs: null, source: null } as const;
+    localStorage.setItem('tc_wipe_v1', JSON.stringify(doc(kord, { ...untar, startIs: 'done' }, next)));
+    const open = vi.fn();
+    await mount({ offer: true, asking: false, open });
+    await act(async () => chip()!.click());
+    const row = pop()!.querySelector('.wipe-pop__turn')!;
+    expect(row.textContent).toContain('wipe.turn.offer(UNTAR Control)');
+    await act(async () => row.querySelector('button')!.click());
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(pop()).toBeNull();
+  });
+
+  it('the start is not said twice while the question about it is up', async () => {
+    await mount({ offer: false, asking: true });
+    answer(doc(kord, { ...untar, startIs: 'done' }, { season: 3, name: null, start: '2027-05-16', startIs: 'estimate', end: null, endIs: null, source: null }));
+    await act(() => vi.advanceTimersByTimeAsync(HOUR));
+    expect(toast).not.toHaveBeenCalled();
+    expect(net.notify).toHaveBeenCalledWith('Tarkov MoA', 'wipe.news.started(UNTAR Control)');
+  });
+
+  it('the window coming back does not draw anything while the count still holds', async () => {
+    let draws = 0;
+    function Counted() {
+      useWipe();
+      draws += 1;
+      return null;
+    }
+    await act(async () => root.render(<Counted />));
+    const first = draws;
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(draws).toBe(first);
+    vi.setSystemTime(new Date(2026, 11, 18, 8, 0));
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(draws).toBeGreaterThan(first);
   });
 
   it('shows nothing when no next wipe is known', async () => {

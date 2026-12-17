@@ -16,13 +16,7 @@ import {
   type UnlistenFn,
 } from '../services/tauriEvents';
 import { mapIdFromLogLocation } from '../map/logLocationMap';
-import {
-  expireOverrideByEvent,
-  markQuestAccepted,
-  markQuestComplete,
-  markQuestFailed,
-  type LocalProgress,
-} from '../state/localProgress';
+import { applyQuestEvent, type LocalProgress } from '../state/localProgress';
 import {
   mergeSideScan,
   recordQuestEvent,
@@ -71,20 +65,7 @@ export function useGameEvents({ setProgress, setSelectedMapId, setHistory, onLiv
       try {
         const u1 = await subscribeQuestEvent((ev) => {
           const at = parseLogTime(ev.logTime);
-          setProgress((cur) => {
-            // A log event newer than a manual override means the game moved on.
-            const base = expireOverrideByEvent(cur, ev.templateId, at);
-            switch (ev.status) {
-              case 'Started':
-                return markQuestAccepted(base, ev.templateId);
-              case 'Finished':
-                return markQuestComplete(base, ev.templateId);
-              case 'Failed':
-                return markQuestFailed(base, ev.templateId);
-              default:
-                return base;
-            }
-          });
+          setProgress((cur) => applyQuestEvent(cur, ev.templateId, ev.status, at));
           setHistory?.((h) =>
             recordQuestEvent(h, { templateId: ev.templateId, status: ev.status, at: at ?? Date.now() }),
           );

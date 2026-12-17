@@ -136,6 +136,8 @@ export function normalizeTraderLevels(raw: unknown): TraderLevels {
 let current = load();
 const listeners = new Set<() => void>();
 
+export const traderLevels = (): TraderLevels => current;
+
 export function setTraderLevels(next: TraderLevels): void {
   current = next;
   try {

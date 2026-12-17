@@ -206,12 +206,7 @@ function load(): Store {
 let store: Store = load();
 const listeners = new Set<() => void>();
 
-/** Remembers what a screenshot said (newest wins). */
-export function rememberBuyStatus(found: Record<string, boolean>, now = Date.now()): void {
-  if (Object.keys(found).length === 0) return;
-  const next: Store = {};
-  for (const [k, v] of Object.entries(store)) if (now - v[1] < SCREEN_KEEP_MS) next[k] = v;
-  for (const [k, can] of Object.entries(found)) next[k] = [can ? 1 : 0, now];
+function keep(next: Store): void {
   store = next;
   try {
     localStorage.setItem(KEY, JSON.stringify(store));
@@ -220,6 +215,18 @@ export function rememberBuyStatus(found: Record<string, boolean>, now = Date.now
   }
   for (const l of listeners) l();
 }
+
+/** Remembers what a screenshot said (newest wins). */
+export function rememberBuyStatus(found: Record<string, boolean>, now = Date.now()): void {
+  if (Object.keys(found).length === 0) return;
+  const next: Store = {};
+  for (const [k, v] of Object.entries(store)) if (now - v[1] < SCREEN_KEEP_MS) next[k] = v;
+  for (const [k, can] of Object.entries(found)) next[k] = [can ? 1 : 0, now];
+  keep(next);
+}
+
+/** A new character: what the old one could buy says nothing about it. */
+export const forgetBuyStatus = (): void => keep({});
 
 /** What the screenshots said, still fresh: id → can buy. */
 export function screenStatus(s: Store, now = Date.now()): Record<string, boolean> {

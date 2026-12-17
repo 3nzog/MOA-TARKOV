@@ -45,6 +45,17 @@ export interface LocalProgress {
   // said, and the layer only fills in quests the logs never saw finish.
   remoteCompletedIds: string[];
   remoteFailedIds: string[];
+  /**
+   * When this character started (ms), kept when the player starts from zero (a
+   * wipe): what the game logged before it belongs to the character before, so
+   * reading old logs again brings nothing of it back. null = never.
+   */
+  since: number | null;
+  /**
+   * When the player last started from zero, or undid it (ms). A linked screen
+   * leaves a copy with a lower one alone: it is of the character before.
+   */
+  epoch: number;
 }
 
 const EMPTY: LocalProgress = {
@@ -58,6 +69,8 @@ const EMPTY: LocalProgress = {
   overrides: {},
   remoteCompletedIds: [],
   remoteFailedIds: [],
+  since: null,
+  epoch: 0,
 };
 
 const OVERRIDE_STATUSES: ReadonlySet<string> = new Set(['active', 'complete', 'failed', 'none']);
@@ -103,6 +116,8 @@ export function normalizeProgress(raw: unknown): LocalProgress {
       overrides: parseOverrides(parsed.overrides),
       remoteCompletedIds: stringList(parsed.remoteCompletedIds),
       remoteFailedIds: stringList(parsed.remoteFailedIds),
+      since: typeof parsed.since === 'number' ? parsed.since : null,
+      epoch: typeof parsed.epoch === 'number' ? parsed.epoch : 0,
     };
   } catch {
     return { ...EMPTY };
@@ -200,6 +215,54 @@ export function expireOverrideByEvent(
   const o = p.overrides[id];
   if (!o || eventAt === null || eventAt <= o.at) return p;
   return setQuestOverride(p, id, null);
+}
+
+/**
+ * What the game logged about a quest, applied. Something older than the
+ * character (`since`) is about the one before it and changes nothing.
+ */
+export function applyQuestEvent(p: LocalProgress, id: string, status: string, at: number | null): LocalProgress {
+  if (p.since !== null && at !== null && at < p.since) return p;
+  // A log event newer than a manual override means the game moved on.
+  const base = expireOverrideByEvent(p, id, at);
+  switch (status) {
+    case 'Started':
+      return markQuestAccepted(base, id);
+    case 'Finished':
+      return markQuestComplete(base, id);
+    case 'Failed':
+      return markQuestFailed(base, id);
+    default:
+      return base;
+  }
+}
+
+/** The quests this progress says anything about (taken, finished or failed). */
+export const knownQuests = (p: LocalProgress): number =>
+  toTrackerProgress(p).tasksProgress.filter((e) => e.accepted || e.complete || e.failed).length;
+
+/**
+ * A character that started at `since`: no quests but those it had since then
+ * (`events`, the dated ones from the logs, and what was set by hand). Level 1,
+ * when the player tells the app the level at all: unknown, it hides nothing.
+ */
+export function startOver(
+  p: LocalProgress,
+  since: number,
+  faction: Faction | null,
+  events: readonly { templateId: string; status: string; at: number }[],
+  now: number = Date.now(),
+): LocalProgress {
+  const fresh: LocalProgress = {
+    ...EMPTY,
+    levelSet: p.levelSet,
+    faction: faction ?? p.faction,
+    factionSet: faction !== null,
+    overrides: Object.fromEntries(Object.entries(p.overrides).filter(([, o]) => o.at >= since)),
+    since,
+    epoch: now,
+  };
+  return events.reduce((acc, e) => applyQuestEvent(acc, e.templateId, e.status, e.at), fresh);
 }
 
 /** Effective per-quest status after overrides — the single reading every view uses. */

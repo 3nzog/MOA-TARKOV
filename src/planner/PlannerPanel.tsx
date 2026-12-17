@@ -10,6 +10,7 @@ import type { QuestInfo } from '../progression/status';
 import type { ProgressionData } from '../progression/types';
 import type { LocalProgress } from '../state/localProgress';
 import type { RaidHistory, RaidSide } from '../state/raidHistory';
+import type { SeasonTurn } from '../wipe/useSeasonTurn';
 import type { Poi } from '../poi/types';
 import { Spinner, Tabs } from '../ui';
 import { makeNames, type Names } from './names';
@@ -46,6 +47,8 @@ interface Props {
   planner: PlannerApi;
   history: RaidHistory;
   onClearHistory: () => void;
+  /** Starting from zero with a new character, and the way back. */
+  turn: SeasonTurn;
   questState: DerivedQuestState | null;
   selectedMapId: string | null;
   selectedMapName: string;
@@ -123,7 +126,7 @@ export default function PlannerPanel(props: Props) {
       />
       <div className="planner-body">
         {tab === 'summary' && (
-          <SummaryTab ctx={ctx} history={props.history} onClearHistory={props.onClearHistory} onOpenQuest={openQuest} />
+          <SummaryTab ctx={ctx} history={props.history} onClearHistory={props.onClearHistory} turn={props.turn} onOpenQuest={openQuest} />
         )}
         {tab === 'quests' && (
           <QuestBoard ctx={ctx} selectedMapId={props.selectedMapId} focusTaskId={focusTaskId} onFocusHandled={() => setFocusTaskId(null)} />

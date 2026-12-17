@@ -212,6 +212,20 @@ export interface TrackerCache {
   outbox: OutboxItem[];
   autoPush: boolean;
   lastSync: number | null;
+  /**
+   * The quests TarkovTracker had as done when the player started from zero
+   * here. While it still has them, it is about the character before and nothing
+   * of it is applied. null = it is about this character.
+   */
+  held: string[] | null;
+}
+
+/** TarkovTracker still shows the character the player started over from. */
+export function stillHeld(held: readonly string[] | null, remoteCompleted: readonly string[]): boolean {
+  if (!held || held.length === 0) return false;
+  const now = new Set(remoteCompleted);
+  // A new character has done few of them again: most of the list is the old one's.
+  return held.filter((id) => now.has(id)).length * 2 > held.length;
 }
 
 export const EMPTY_TRACKER_CACHE: TrackerCache = {
@@ -222,6 +236,7 @@ export const EMPTY_TRACKER_CACHE: TrackerCache = {
   outbox: [],
   autoPush: true,
   lastSync: null,
+  held: null,
 };
 
 const strs = (v: unknown): string[] | null =>
@@ -264,6 +279,7 @@ export function parseTrackerCache(raw: string | null): TrackerCache {
       outbox: parseOutbox(c.outbox),
       autoPush: c.autoPush !== false,
       lastSync: typeof c.lastSync === 'number' ? c.lastSync : null,
+      held: strs(c.held),
     };
   } catch {
     return { ...EMPTY_TRACKER_CACHE };

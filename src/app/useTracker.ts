@@ -21,6 +21,7 @@ import {
   parseRemote,
   pendingDiff,
   saveTrackerCache,
+  stillHeld,
   type OutboxItem,
   type TrackerCache,
   type TrackerRemote,
@@ -113,6 +114,15 @@ export function useTracker(o: Options) {
     (remote: TrackerRemote, etag: string | null, now: number) => {
       const { setProgress, updatePlanner, stations } = optsRef.current;
       const before = cacheRef.current;
+      // Not reset there yet: it would bring the character before back.
+      if (stillHeld(before.held, remote.completed)) {
+        writeCache((c) => ({ ...c, remote, etag, lastSync: now }));
+        return;
+      }
+      // Just reset there: read as the first time, so what is ticked here stays.
+      const first = before.held !== null;
+      const seenObjectives = first ? null : before.seenObjectives;
+      const seenModules = first ? null : before.seenModules;
       const pending = new Set(before.outbox.filter((i) => i.kind === 'objective').map((i) => (i.kind === 'objective' ? i.id : '')));
       writeCache((c) => ({
         ...c,
@@ -120,13 +130,14 @@ export function useTracker(o: Options) {
         etag,
         lastSync: now,
         seenObjectives: remote.objectives,
-        seenModules: stations ? remote.hideoutModules : c.seenModules,
+        seenModules: stations ? remote.hideoutModules : first ? null : c.seenModules,
+        held: null,
       }));
       setProgress((p) => applyRemoteTasks(p, remote));
       updatePlanner((pl) => {
-        const checkedObjectives = mergeObjectives(pl.checkedObjectives, before.seenObjectives, remote.objectives, pending);
+        const checkedObjectives = mergeObjectives(pl.checkedObjectives, seenObjectives, remote.objectives, pending);
         const stationLevels = stations
-          ? mergeHideout(pl.stationLevels, stations, before.seenModules, remote.hideoutModules)
+          ? mergeHideout(pl.stationLevels, stations, seenModules, remote.hideoutModules)
           : pl.stationLevels;
         return checkedObjectives === pl.checkedObjectives && stationLevels === pl.stationLevels
           ? pl
@@ -278,6 +289,12 @@ export function useTracker(o: Options) {
 
   // ---- what to push -----------------------------------------------------------
 
+  // Starting from zero (a wipe), or undoing it, replaces everything at once:
+  // none of that is a change to send. The effects below run before the one that
+  // notes the new epoch, so all of them see the turn.
+  const epoch = o.progress.epoch;
+  const seenEpoch = useRef(epoch);
+
   // Manual quest status changes.
   const prevOverrides = useRef(o.progress.overrides);
   useEffect(() => {
@@ -285,30 +302,30 @@ export function useTracker(o: Options) {
     prevOverrides.current = o.progress.overrides;
     // A linked screen gets the game PC's state through the link: pushing those
     // changes from here would send stale values when the link (re)attaches.
-    if (!pushing || prev === o.progress.overrides || isLinkedViewer()) return;
+    if (!pushing || prev === o.progress.overrides || seenEpoch.current !== epoch || isLinkedViewer()) return;
     const items = changedOverrides(prev, o.progress.overrides).map((u) => ({ kind: 'task' as const, ...u }));
     if (items.length > 0) writeCache((c) => ({ ...c, outbox: enqueue(c.outbox, items) }));
-  }, [o.progress.overrides, pushing, writeCache]);
+  }, [o.progress.overrides, epoch, pushing, writeCache]);
 
   // Level entered here. A level that came from a pull equals the remote one, so it is not echoed back.
   const prevLevel = useRef(o.progress.playerLevel);
   useEffect(() => {
     const prev = prevLevel.current;
     prevLevel.current = o.progress.playerLevel;
-    if (!pushing || !o.progress.levelSet || prev === o.progress.playerLevel || isLinkedViewer()) return;
+    if (!pushing || !o.progress.levelSet || prev === o.progress.playerLevel || seenEpoch.current !== epoch || isLinkedViewer()) return;
     const level = o.progress.playerLevel;
     writeCache((c) => ({
       ...c,
       outbox: reconcile(c.outbox, { kind: 'level', level }, c.remote?.playerLevel === level),
     }));
-  }, [o.progress.playerLevel, o.progress.levelSet, pushing, writeCache]);
+  }, [o.progress.playerLevel, o.progress.levelSet, epoch, pushing, writeCache]);
 
   // Objective ticks. Ticks a pull just applied match the remote copy, so they cancel out.
   const prevChecked = useRef(o.checkedObjectives);
   useEffect(() => {
     const prev = prevChecked.current;
     prevChecked.current = o.checkedObjectives;
-    if (!pushing || prev === o.checkedObjectives || isLinkedViewer()) return;
+    if (!pushing || prev === o.checkedObjectives || seenEpoch.current !== epoch || isLinkedViewer()) return;
     const before = new Set(prev);
     const now = new Set(o.checkedObjectives);
     const toggled = [...new Set([...prev, ...o.checkedObjectives])].filter((id) => before.has(id) !== now.has(id));
@@ -322,13 +339,17 @@ export function useTracker(o: Options) {
       }
       return box === c.outbox ? c : { ...c, outbox: box };
     });
-  }, [o.checkedObjectives, pushing, writeCache]);
+  }, [o.checkedObjectives, epoch, pushing, writeCache]);
+
+  useEffect(() => {
+    seenEpoch.current = epoch;
+  }, [epoch]);
 
   // Hideout data can arrive after the first pull: apply the levels then.
   const { stations, updatePlanner } = o;
   useEffect(() => {
     const c = cacheRef.current;
-    if (!stations || !c.remote || c.seenModules !== null) return;
+    if (!stations || !c.remote || c.seenModules !== null || stillHeld(c.held, c.remote.completed)) return;
     const modules = c.remote.hideoutModules;
     updatePlanner((pl) => {
       const stationLevels = mergeHideout(pl.stationLevels, stations, null, modules);
@@ -397,6 +418,19 @@ export function useTracker(o: Options) {
     }
   }, [writeCache]);
 
+  /** The player started from zero here: what TarkovTracker has is of the character before, until it is reset there. */
+  const holdOld = useCallback(
+    () => writeCache((c) => ({ ...c, outbox: [], held: c.remote && c.remote.completed.length > 0 ? c.remote.completed : null })),
+    [writeCache],
+  );
+  /** It is about this character after all (undone, or the player says so). */
+  const releaseOld = useCallback(() => {
+    if (cacheRef.current.held === null) return;
+    // With no etag the next pull brings everything, not "nothing new".
+    writeCache((c) => ({ ...c, held: null, etag: null, seenObjectives: null, seenModules: null }));
+    void pull();
+  }, [pull, writeCache]);
+
   const setAutoPush = useCallback((on: boolean) => writeCache((c) => ({ ...c, autoPush: on })), [writeCache]);
 
   return {
@@ -410,6 +444,10 @@ export function useTracker(o: Options) {
     displayName: cache.remote?.displayName ?? '',
     autoPush: cache.autoPush,
     setAutoPush,
+    /** TarkovTracker still has the character from before the player started from zero. */
+    holdsOld: cache.held !== null,
+    holdOld,
+    releaseOld,
     outboxCount: cache.outbox.length,
     diffCount: diff.length,
     sendDiff,

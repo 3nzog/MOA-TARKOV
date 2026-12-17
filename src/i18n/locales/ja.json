@@ -193,7 +193,9 @@
       "keyField": "TarkovTracker の API キー",
       "saveKey": "キーを保存",
       "keyFieldHint": "tarkovtracker.org → Settings → API Tokens で取得（「進捗の読み取り」、送信するなら「進捗の書き込み」にチェック）。保存前に TarkovTracker で確認し、保存すると欄は空になります。",
-      "orWindow": "別ウィンドウで入力する"
+      "orWindow": "別ウィンドウで入力する",
+      "old": "TarkovTracker には、最初から始める前のキャラクターが残っています。そちらでリセットしてください。それまではそのデータをここでは使いません。",
+      "useOld": "それでも使う"
     },
     "squadServer": {
       "title": "スクワッドサーバー(上級)",
@@ -951,6 +953,31 @@
       "confirmed": "ワイプの日付が確定しました：{{date}}。",
       "tomorrow": "ワイプは明日：{{name}}。",
       "today": "今日はワイプの日：{{name}}。"
+    },
+    "turn": {
+      "title": "新シーズン：最初から始めますか？",
+      "body": "{{name}} が始まりました。シーズンのキャラクターで遊んでいる場合、ゲームではタスク、ハイドアウト、スタッシュがリセットされていますが、Tarkov MoA には前のものが残っています。",
+      "titleManual": "最初から始めますか？",
+      "bodyManual": "ワイプやプロフィールのリセットで、キャラクターを最初から始めるときに使います。ゲーム側は何も変わりません。",
+      "goes": "リセットされるもの：",
+      "quests_one": "タスク {{count}} 件",
+      "quests_other": "タスク {{count}} 件",
+      "stations_one": "ハイドアウト設備 {{count}} 件",
+      "stations_other": "ハイドアウト設備 {{count}} 件",
+      "items_one": "確保済みアイテム {{count}} 個",
+      "items_other": "確保済みアイテム {{count}} 個",
+      "keys_one": "鍵 {{count}} 本",
+      "keys_other": "鍵 {{count}} 本",
+      "faction": "新しいキャラクターの陣営",
+      "tracker": "TarkovTracker を使っています。そちらの進行状況もリセットしてください。それまでは、そこに残る古い進行状況を使いません。",
+      "stays": "レイド履歴と武器プリセットは残ります。14日以内なら「{{where}}」で元に戻せます。",
+      "keep": "このままにする",
+      "go": "最初から始める",
+      "done": "タスク、ハイドアウト、アイテム、鍵をリセットしました。元に戻すには「{{where}}」。",
+      "open": "最初から始める…",
+      "undo": "前の進行状況に戻す",
+      "undone": "前の進行状況に戻しました。",
+      "offer": "アプリには {{name}} より前の進行状況が残っています。"
     }
   },
   "prices": {

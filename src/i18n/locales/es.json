@@ -193,7 +193,9 @@
       "keyField": "Clave de API de TarkovTracker",
       "saveKey": "Guardar clave",
       "keyFieldHint": "Consíguela en tarkovtracker.org → Settings → API Tokens (marca \"leer progreso\" y, para enviar, \"escribir progreso\"). Se comprueba con TarkovTracker antes de guardarla; el campo se vacía al guardar.",
-      "orWindow": "Prefiero escribirla en una ventana aparte"
+      "orWindow": "Prefiero escribirla en una ventana aparte",
+      "old": "TarkovTracker todavía tiene tu personaje de antes de empezar de cero. Reinícialo allí; hasta entonces, aquí no se usa nada de allí.",
+      "useOld": "Usarlo igualmente"
     },
     "squadServer": {
       "title": "Servidor del escuadrón (avanzado)",
@@ -951,6 +953,31 @@
       "confirmed": "Fecha del wipe confirmada: {{date}}.",
       "tomorrow": "El wipe es mañana: {{name}}.",
       "today": "Hoy es día de wipe: {{name}}."
+    },
+    "turn": {
+      "title": "Season nueva: ¿empezar de cero?",
+      "body": "{{name}} ha empezado. Si juegas con el personaje de la season, el juego reinició tus misiones, tu refugio y tu alijo, y Tarkov MoA sigue con los de antes.",
+      "titleManual": "¿Empezar de cero?",
+      "bodyManual": "Para cuando tu personaje vuelve a empezar: tras un wipe o un reinicio del perfil. En el juego no cambia nada.",
+      "goes": "Vuelve a cero:",
+      "quests_one": "{{count}} misión",
+      "quests_other": "{{count}} misiones",
+      "stations_one": "{{count}} estación del refugio",
+      "stations_other": "{{count}} estaciones del refugio",
+      "items_one": "{{count}} objeto apartado",
+      "items_other": "{{count}} objetos apartados",
+      "keys_one": "{{count}} llave",
+      "keys_other": "{{count}} llaves",
+      "faction": "Facción del personaje nuevo",
+      "tracker": "Usas TarkovTracker: reinicia tu progreso allí también. Hasta entonces, la app ignora el progreso antiguo que tiene.",
+      "stays": "El historial de incursiones y los presets de armas se quedan. Puedes deshacerlo durante 14 días en {{where}}.",
+      "keep": "Dejarlo como está",
+      "go": "Empezar de cero",
+      "done": "Misiones, refugio, objetos y llaves vuelven a cero. Para deshacer: {{where}}.",
+      "open": "Empezar de cero…",
+      "undo": "Recuperar el progreso de antes",
+      "undone": "Tu progreso de antes ha vuelto.",
+      "offer": "La app sigue con tu progreso de antes de {{name}}."
     }
   },
   "prices": {

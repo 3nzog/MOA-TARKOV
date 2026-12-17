@@ -122,6 +122,35 @@ export function daysBetween(from: Date, to: Date): number {
   );
 }
 
+/**
+ * The newest season that started. "Started" is the file's word, not this
+ * clock's: a season that opened at 01:00 UTC on the 24th is running while it is
+ * still the 23rd in Brazil.
+ */
+const newestStarted = (doc: WipeDoc): Season | null => doc.seasons.filter((s) => s.start && s.startIs === 'done').at(-1) ?? null;
+
+const endedBy = (s: Season, now: Date): boolean => !!s.end && momentOf(s.end).getTime() <= now.getTime();
+
+export interface StartedSeason {
+  season: number;
+  name: string | null;
+  start: Date;
+  /** Which day of it today is (1 = the first). */
+  day: number;
+  /** Still going on. */
+  running: boolean;
+}
+
+const dayOf = (start: Date, now: Date): number => Math.max(1, daysBetween(start, now) + 1);
+
+/** The season the game is in, or the last one while none is running. */
+export function startedSeason(doc: WipeDoc | null, now: Date): StartedSeason | null {
+  const s = doc && newestStarted(doc);
+  if (!s?.start) return null;
+  const start = momentOf(s.start);
+  return { season: s.season, name: s.name, start, day: dayOf(start, now), running: !endedBy(s, now) };
+}
+
 export interface WipeView {
   /** The season that will start: the next wipe. */
   season: number;
@@ -148,10 +177,7 @@ export interface WipeView {
 /** What to say at `now`. Null when the file tells nothing about a next wipe. */
 export function wipeView(doc: WipeDoc | null, now: Date): WipeView | null {
   if (!doc) return null;
-  // "Started" is the file's word, not this clock's: a season that opened at
-  // 01:00 UTC on the 24th is running while it is still the 23rd in Brazil.
-  const started = doc.seasons.filter((s) => s.start && s.startIs === 'done');
-  const newest = started.at(-1) ?? null;
+  const newest = newestStarted(doc);
   const next = doc.seasons.find((s) => s.start && s.startIs && s.startIs !== 'done' && s.season > (newest?.season ?? 0));
   if (!next?.start || !next.startIs || next.startIs === 'done') return null;
 
@@ -161,7 +187,7 @@ export function wipeView(doc: WipeDoc | null, now: Date): WipeView | null {
   const left = at.getTime() - now.getTime();
   const due = hasTime ? left <= 0 : days < 0 || (days === 0 && next.startIs !== 'date');
 
-  const ended = !!newest?.end && momentOf(newest.end).getTime() <= now.getTime();
+  const ended = !!newest && endedBy(newest, now);
   const current = newest?.start && !ended ? newest : null;
   // The wait runs from the end of the last season, or from its start while it runs.
   const from = newest ? momentOf(ended ? newest.end! : newest.start!) : null;
@@ -178,7 +204,7 @@ export function wipeView(doc: WipeDoc | null, now: Date): WipeView | null {
     hours: hasTime && left > 0 && left < HOURS_FROM_MS ? Math.ceil(left / HOUR_MS) : null,
     due,
     source: next.source,
-    current: current ? { season: current.season, name: current.name, start: momentOf(current.start!), day: Math.max(1, daysBetween(momentOf(current.start!), now) + 1) } : null,
+    current: current ? { season: current.season, name: current.name, start: momentOf(current.start!), day: dayOf(momentOf(current.start!), now) } : null,
     last: newest && ended ? { season: newest.season, name: newest.name, end: momentOf(newest.end!) } : null,
     progress,
   };

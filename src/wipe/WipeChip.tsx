@@ -5,8 +5,10 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { ArrowSquareOut, ArrowsCounterClockwise, HourglassMedium, SealCheck, Warning } from '@phosphor-icons/react';
 import { outOfSight, systemNotify } from '../services/systemNotify';
+import { Button } from '../ui';
 import { momentOf, type WipeNews, type WipeView } from './wipe';
-import { useWipe, useWipeNews } from './useWipe';
+import { useWipeNews, type Wipe } from './useWipe';
+import type { SeasonTurn } from './useSeasonTurn';
 import './wipe.css';
 
 /** From here on the chip wears the accent: the wipe is this week. */
@@ -21,9 +23,16 @@ function chipLabel(t: TFunction, v: WipeView): string {
   return t('wipe.in', { count: v.days, n: `${v.certainty === 'date' ? '' : '~'}${v.days}` });
 }
 
-export default function WipeChip({ notify }: { notify?: (message: string) => void }) {
+interface Props {
+  /** Read once for the whole app (useWipe). */
+  wipe: Wipe;
+  /** Starting from zero with the season; offered here to who kept the old progress. */
+  turn?: SeasonTurn;
+  notify?: (message: string) => void;
+}
+
+export default function WipeChip({ wipe: { view, started }, turn, notify }: Props) {
   const { t, i18n } = useTranslation();
-  const view = useWipe();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement | null>(null);
   const button = useRef<HTMLButtonElement | null>(null);
@@ -45,10 +54,11 @@ export default function WipeChip({ notify }: { notify?: (message: string) => voi
             : news === 'moved' || news === 'confirmed'
               ? t(`wipe.news.${news}`, { date: longDate(v.at) })
               : t(`wipe.news.${news}`, { name: seasonName(v) });
-        notify?.(message);
+        // The question about the new character says it already.
+        if (!(news === 'started' && turn?.asking)) notify?.(message);
         if (outOfSight()) void systemNotify('Tarkov MoA', message);
       },
-      [longDate, notify, seasonName, t],
+      [longDate, notify, seasonName, t, turn?.asking],
     ),
   );
 
@@ -141,6 +151,21 @@ export default function WipeChip({ notify }: { notify?: (message: string) => voi
               {t('wipe.resets')}
             </li>
           </ul>
+
+          {turn?.offer && started && (
+            <div className="wipe-pop__turn">
+              <p>{t('wipe.turn.offer', { name: seasonName(started) })}</p>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setOpen(false);
+                  turn.open();
+                }}
+              >
+                {t('wipe.turn.go')}
+              </Button>
+            </div>
+          )}
 
           {view.source && (
             <p className="wipe-pop__source">

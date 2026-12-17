@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyQuestEvent,
   effectiveStatus,
   expireOverrideByEvent,
+  knownQuests,
   loadProgress,
   markQuestAccepted,
   markQuestComplete,
   setFaction,
   setPlayerLevel,
   setQuestOverride,
+  startOver,
   toTrackerProgress,
   type LocalProgress,
 } from './localProgress';
 import { computeStats, parseHistory, recordQuestEvent, recordRaidEnd, recordRaidStart, EMPTY_HISTORY } from './raidHistory';
-import { parsePlanner } from './planner';
+import { parsePlanner, startOverPlanner } from './planner';
 import { isLiveEvent, parseLogTime } from '../services/tauriEvents';
 import { mapIdFromLogLocation } from '../map/logLocationMap';
 
@@ -27,6 +30,63 @@ const fresh = (): LocalProgress => ({
   overrides: {},
   remoteCompletedIds: [],
   remoteFailedIds: [],
+  since: null,
+  epoch: 0,
+});
+
+describe('a new character', () => {
+  const WIPE = Date.UTC(2026, 11, 24);
+  const old = (): LocalProgress => {
+    let p: LocalProgress = { ...fresh(), playerLevel: 42, levelSet: true, factionSet: true, remoteCompletedIds: ['r'] };
+    p = applyQuestEvent(p, 'a', 'Finished', WIPE - 1000);
+    p = applyQuestEvent(p, 'b', 'Started', WIPE - 1000);
+    p = setQuestOverride(p, 'c', 'complete', WIPE - 500);
+    return setQuestOverride(p, 'n', 'active', WIPE + 500);
+  };
+
+  it('keeps only what was done since it started', () => {
+    expect(knownQuests(old())).toBe(5);
+    const events = [
+      { templateId: 'a', status: 'Finished', at: WIPE - 1000 },
+      { templateId: 'a', status: 'Started', at: WIPE + 1000 },
+      { templateId: 'd', status: 'Started', at: WIPE + 1000 },
+      { templateId: 'd', status: 'Finished', at: WIPE + 2000 },
+    ];
+    const p = startOver(old(), WIPE, 'BEAR', events, WIPE + 9000);
+    expect(p.acceptedQuestIds).toEqual(['a', 'd']);
+    expect(p.completedQuestIds).toEqual(['d']);
+    expect(effectiveStatus(p, 'b')).toBe('none');
+    expect(effectiveStatus(p, 'c')).toBe('none');
+    expect(effectiveStatus(p, 'n')).toBe('active');
+    expect(effectiveStatus(p, 'r')).toBe('none');
+    expect(p).toMatchObject({ playerLevel: 1, levelSet: true, faction: 'BEAR', factionSet: true, since: WIPE, epoch: WIPE + 9000 });
+    // A level never told stays unknown: it hides nothing.
+    expect(startOver({ ...old(), levelSet: false }, WIPE, null, []).levelSet).toBe(false);
+    expect(startOver(old(), WIPE, null, []).factionSet).toBe(false);
+  });
+
+  it('reading the old logs again brings nothing back', () => {
+    const p = startOver(old(), WIPE, 'USEC', []);
+    expect(applyQuestEvent(p, 'a', 'Finished', WIPE - 1000)).toBe(p);
+    expect(effectiveStatus(applyQuestEvent(p, 'a', 'Finished', WIPE + 1000), 'a')).toBe('complete');
+    // Saved and read back, it still knows since when it counts.
+    localStorage.setItem('tc_local_progress_v1', JSON.stringify(p));
+    expect(loadProgress()).toEqual(p);
+    localStorage.removeItem('tc_local_progress_v1');
+  });
+
+  it('empties the planner and counts the stats from the wipe; its view stays', () => {
+    const p = parsePlanner(JSON.stringify({ checkedObjectives: ['x'], stationLevels: { s: 2 }, collected: { i: 3 }, keysOwned: ['k'], needsScope: 'all', includeHideout: false }));
+    expect(startOverPlanner(p, WIPE)).toEqual({
+      checkedObjectives: [],
+      stationLevels: {},
+      collected: {},
+      keysOwned: [],
+      needsScope: 'all',
+      includeHideout: false,
+      wipeStart: WIPE,
+    });
+  });
 });
 
 describe('localProgress overrides', () => {

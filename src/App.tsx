@@ -89,14 +89,17 @@ import { setAppearance, useAppearance } from './appearance/useAppearance';
 import Intro from './intro/Intro';
 import TitleBar from './shell/TitleBar';
 import WipeChip from './wipe/WipeChip';
+import StartOver from './wipe/StartOver';
+import { useWipe } from './wipe/useWipe';
+import { useSeasonTurn } from './wipe/useSeasonTurn';
+import { useMirroredCharacter } from './link/mirroredCharacter';
 import { SUPPORTED_MAP_NAMES } from './map/mapDefs';
 import { useMirroredState, usePublishState } from './link/linkState';
-import { normalizeTraderLevels, setTraderLevels, useTraderLevels } from './gunsmith/availability';
+import { useTraderLevels } from './gunsmith/availability';
 import { replacePresets, usePresets } from './gunsmith/presets';
-import { normalizeProgress, setFaction } from './state/localProgress';
+import { setFaction } from './state/localProgress';
 import { subscribeScreenText } from './services/tauriEvents';
 import { parseHistory } from './state/raidHistory';
-import { parsePlanner } from './state/planner';
 import { normalizeCustomPois } from './poi/customPoi';
 import type { SettingsTab } from './components/SettingsModal';
 import PriceScanCard from './prices/PriceScan';
@@ -307,11 +310,9 @@ function App() {
   usePublishState('raid', useMemo(() => ({ extractPanel }), [extractPanel]));
   usePublishState('traders', useTraderLevels());
   usePublishState('presets', usePresets());
-  useMirroredState('traders', normalizeTraderLevels, setTraderLevels);
+  useMirroredCharacter(quests.progress.epoch, quests.setProgress, planner.update);
   useMirroredState('presets', (v) => (Array.isArray(v) ? v : null), replacePresets);
-  useMirroredState('progress', normalizeProgress, quests.setProgress);
   useMirroredState('history', (v) => parseHistory(JSON.stringify(v)), raidHistory.setHistory);
-  useMirroredState('planner', (v) => parsePlanner(JSON.stringify(v)), planner.update);
   useMirroredState(
     'profile',
     (v) => knownSymbol((v as { symbol?: unknown } | null)?.symbol),
@@ -424,6 +425,22 @@ function App() {
       if (key) setHistory((h) => setManualSide(h, key, side));
     },
     [liveRaid, setHistory],
+  );
+  // When the next wipe is, and what to do with the character when it comes. The
+  // question waits for the raid, the opening and the first-run guide to be over.
+  const wipe = useWipe();
+  const seasonTurn = useSeasonTurn(
+    wipe.started,
+    {
+      progress: quests.progress,
+      setProgress: quests.setProgress,
+      planner: planner.planner,
+      updatePlanner: planner.update,
+      events: raidHistory.history.questEvents,
+      tracker,
+    },
+    liveRaid !== null || onboardingOpen || intro !== null,
+    setToast,
   );
   // Planner → Market → "Best time to sell": the app writes prices down on its
   // own, once an hour, also hidden in the tray, but never during a raid.
@@ -1044,8 +1061,9 @@ function App() {
           setSettingsOpen(true);
         }}
       >
-        <WipeChip notify={setToast} />
+        <WipeChip wipe={wipe} turn={seasonTurn} notify={setToast} />
       </TitleBar>
+      {seasonTurn.asking && <StartOver turn={seasonTurn} />}
       {intro && <Intro key={intro} replay={intro === 'replay'} onDone={() => setIntro(null)} />}
       <Toast message={toast} onDismiss={dismissToast} />
       {priceScan.result && !onMarketTab && <PriceScanCard result={priceScan.result} onClose={priceScan.clear} uses={itemUses} />}
@@ -1238,6 +1256,7 @@ function App() {
                       planner={planner}
                       history={raidHistory.history}
                       onClearHistory={raidHistory.clear}
+                      turn={seasonTurn}
                       questState={questState}
                       selectedMapId={selectedMapId}
                       selectedMapName={selectedMapName}

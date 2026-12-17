@@ -112,6 +112,17 @@
 .wipe-pop__facts svg { margin-top: 1px; font-size: 16px; color: var(--text-faint); }
 .wipe-pop__facts .is-rough svg { color: var(--warn); }
 .wipe-pop__facts .is-sure svg { color: var(--success); }
+/* The app still has the character from before the season. */
+.wipe-pop__turn {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
 .wipe-pop .wipe-pop__source { margin-top: 12px; font-size: var(--fs-micro); color: var(--text-faint); }
 .wipe-pop__source a { display: inline-flex; align-items: center; gap: 4px; color: var(--text-dim); text-decoration: underline; text-decoration-color: var(--border-hover); text-underline-offset: 3px; }
 .wipe-pop__source a:hover { color: var(--text); text-decoration-color: currentColor; }
@@ -120,3 +131,11 @@
 @media (prefers-reduced-motion: reduce) {
   .wipe-pop, .wipe-pop__bar span { animation: none; }
 }
+
+/* "Start from zero?" */
+.start-over { display: grid; gap: var(--sp-4); }
+.start-over p { margin: 0; }
+.start-over__goes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-caption); }
+.start-over__goes > span:first-child { margin-right: 2px; color: var(--text); }
+.start-over__faction { display: grid; gap: 6px; font-size: var(--fs-caption); }
+.start-over .start-over__note { font-size: var(--fs-caption); line-height: var(--lh-snug); color: var(--text-faint); }

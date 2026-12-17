@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ArrowCounterClockwise, ArrowsCounterClockwise } from '@phosphor-icons/react';
 import { Button, Chip, Input, SectionLabel, Segmented } from '../ui';
 import { suggestNext } from '../progression/status';
 import { computeStats, raidDuration, type RaidHistory } from '../state/raidHistory';
@@ -10,6 +11,7 @@ import {
   setQuestOverride,
   type Faction,
 } from '../state/localProgress';
+import type { SeasonTurn } from '../wipe/useSeasonTurn';
 import { formatDuration } from './names';
 import type { PlannerCtx } from './PlannerPanel';
 
@@ -17,6 +19,7 @@ interface Props {
   ctx: PlannerCtx;
   history: RaidHistory;
   onClearHistory: () => void;
+  turn: SeasonTurn;
   onOpenQuest: (id: string) => void;
 }
 
@@ -27,7 +30,7 @@ function toDateInput(ms: number | null): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export default function SummaryTab({ ctx, history, onClearHistory, onOpenQuest }: Props) {
+export default function SummaryTab({ ctx, history, onClearHistory, turn, onOpenQuest }: Props) {
   const { t, i18n } = useTranslation();
   const { statuses, data, progress, setProgress, names, planner } = ctx;
 
@@ -83,6 +86,20 @@ export default function SummaryTab({ ctx, history, onClearHistory, onOpenQuest }
           { id: 'BEAR', label: 'BEAR' },
         ]}
       />
+      {(turn.canStartOver || turn.undo) && (
+        <div className="planner-chips">
+          {turn.canStartOver && (
+            <Button size="sm" variant="tertiary" icon={<ArrowsCounterClockwise />} onClick={turn.open}>
+              {t('wipe.turn.open')}
+            </Button>
+          )}
+          {turn.undo && (
+            <Button size="sm" variant="tertiary" icon={<ArrowCounterClockwise />} onClick={turn.undo}>
+              {t('wipe.turn.undo')}
+            </Button>
+          )}
+        </div>
+      )}
 
       <SectionLabel help={t('planner.summary.trackingNote')}>{t('planner.summary.progress')}</SectionLabel>
       <div className="planner-stats">

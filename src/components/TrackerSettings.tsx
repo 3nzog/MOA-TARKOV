@@ -135,6 +135,17 @@ export default function TrackerSettings({ tracker }: { tracker: TrackerApi }) {
       </div>
       {errText && <p className="settings-err">{errText}</p>}
 
+      {tracker.holdsOld && (
+        <div className="settings-row">
+          <div className="settings-row__text">
+            <span className="settings-row__hint">{t('settings.tracker.old')}</span>
+          </div>
+          <div className="settings-row__control">
+            <Button onClick={tracker.releaseOld}>{t('settings.tracker.useOld')}</Button>
+          </div>
+        </div>
+      )}
+
       <div className="settings-row">
         <div className="settings-row__text">
           <span>{t('settings.tracker.autoPush')}</span>
