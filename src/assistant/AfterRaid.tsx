@@ -83,6 +83,7 @@ export default function AfterRaid({ assistant, raid, mapName, side, history, sca
       .filter((e): e is typeof e & { name: string } => e.name !== null);
   }, [history.questEvents, startedAt, endedAt, questName]);
 
+  const ago = endedAt !== null ? Math.floor((now - endedAt) / 60_000) : 0;
   const passed = assistant.log.passed.filter((id) => !assistant.log.done.includes(id) && stillOpen(id));
   const length = startedAt !== null && endedAt !== null ? formatDuration(endedAt - startedAt) : null;
 
@@ -91,7 +92,7 @@ export default function AfterRaid({ assistant, raid, mapName, side, history, sca
       <div className="as-after">
         <strong>{mapName}</strong>
         <span>
-          {[side ? t(`raidPill.${side}`) : '', length ?? '', endedAt !== null ? t('assistant.after.ago', { count: Math.max(0, Math.floor((now - endedAt) / 60_000)) }) : ''].filter(Boolean).join(' · ')}
+          {[side ? t(`raidPill.${side}`) : '', length ?? '', ago > 0 ? t('assistant.after.ago', { count: ago }) : ''].filter(Boolean).join(' · ')}
         </span>
       </div>
 

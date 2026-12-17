@@ -6,6 +6,7 @@ import { useLatest } from '../hooks/useLatest';
 // (RegisterHotKey swallows them), so it is deliberately not offered.
 
 export type HotkeyAction =
+  | 'assistant'
   | 'quests'
   | 'intel'
   | 'squad'
@@ -17,6 +18,7 @@ export type HotkeyAction =
   | 'grid';
 
 export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
+  'assistant',
   'quests',
   'intel',
   'squad',
@@ -31,6 +33,7 @@ export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
 export type HotkeyMap = Record<HotkeyAction, string | null>;
 
 export const DEFAULT_HOTKEYS: HotkeyMap = {
+  assistant: 'Alt+A',
   quests: 'Alt+1',
   intel: 'Alt+2',
   squad: 'Alt+3',

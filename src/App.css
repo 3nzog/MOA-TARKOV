@@ -438,6 +438,32 @@ button:disabled {
   color: var(--text);
 }
 .objective-row.pinned::before { background: var(--accent); }
+/* Done: ticked by the player (the same tick as in the Planner). */
+.objective-tick {
+  flex: none;
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: -1px -2px -1px auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-xs);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+  color: transparent;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast), background var(--dur-fast);
+}
+.objective-row:hover .objective-tick,
+.quest-row:hover .objective-tick,
+.objective-tick:focus-visible { opacity: 1; }
+.objective-tick:hover:not(:disabled) { background: var(--pressed); border: none; color: var(--text-dim); }
+.objective-row.is-ticked { color: var(--text-faint); text-decoration: line-through; text-decoration-color: var(--text-ghost); }
+.objective-row.is-ticked .objective-tick { opacity: 1; background: var(--success); box-shadow: none; color: var(--accent-ink); }
 
 /* ------- Locked section ------- */
 

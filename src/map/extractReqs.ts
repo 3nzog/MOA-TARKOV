@@ -125,6 +125,26 @@ export function oncePerPoi<T>(fn: (poi: Poi) => T): (poi: Poi) => T {
   };
 }
 
+/**
+ * What the map data itself says an exit needs, in the player's language: for
+ * the exits the wiki does not list, and until its table was read.
+ */
+export function dataLabels(p: Poi, t: (key: string, opts?: Record<string, unknown>) => string): string[] {
+  const m = (p.meta ?? {}) as {
+    isCar?: boolean;
+    requiresSwitch?: boolean;
+    requiresItem?: boolean;
+    switches?: (string | null | undefined)[];
+    payName?: string;
+    payCount?: number;
+  };
+  const out: string[] = [];
+  if (m.isCar) out.push(t('exitReq.pay'));
+  else if (m.requiresItem) out.push(m.payName ? [m.payCount && m.payCount > 1 ? `${m.payCount}×` : '', m.payName].filter(Boolean).join(' ') : t('exitReq.keyItem'));
+  if (m.requiresSwitch) out.push([t('exitReq.lever'), (m.switches ?? []).filter(Boolean).join(', ')].filter(Boolean).join(': '));
+  return out;
+}
+
 /** The tags in the player's language (one short line per tag). */
 export function reqLabels(reqs: ExitReqs | null, t: (key: string, opts?: Record<string, unknown>) => string): string[] {
   return reqs ? reqs.tags.map((x) => t(`exitReq.${x.tag}`, { arg: x.arg ?? '' })) : [];

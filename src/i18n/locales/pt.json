@@ -59,7 +59,9 @@
     "phone": "Mapa no celular",
     "updateSource_one": "Versão nova no GitHub ({{count}} mudança): atualizar",
     "updateSource_other": "Versão nova no GitHub ({{count}} mudanças): atualizar",
-    "questItems": "Itens de missão"
+    "questItems": "Itens de missão",
+    "assistant": "Assistente: aonde ir, o que levar, quando sair",
+    "assistantTitle": "Assistente"
   },
   "settings": {
     "title": "Configurações",
@@ -114,7 +116,8 @@
       "compact": "Modo compacto",
       "follow": "Seguir posição ao tirar screenshot",
       "grid": "Grade de referência",
-      "minimap": "Minimapa sobreposto"
+      "minimap": "Minimapa sobreposto",
+      "assistant": "Assistente da raid"
     },
     "minimap": "Minimapa sobreposto",
     "minimapHint": "Um mapa pequeno em janela própria, acima do jogo num canto livre (canto superior direito por padrão), centrado em você e girando para onde você olha. O jogo precisa estar em modo Sem bordas (Borderless) — nada aparece sobre tela cheia exclusiva.",
@@ -220,7 +223,8 @@
       "party": "Party",
       "integrations": "Integrações",
       "about": "Sobre",
-      "devices": "Outros PCs"
+      "devices": "Outros PCs",
+      "assistant": "Assistente e sons"
     },
     "desktopOnly": "Disponível no app para Windows.",
     "creditsIntro": "Animação de abertura: efeito de vidro adaptado de zanwei/glass-icon-reveal (MIT).",
@@ -452,7 +456,9 @@
       "credit": "Imagens: Escape from Tarkov Wiki —",
       "prev": "Anterior",
       "next": "Próxima"
-    }
+    },
+    "tick": "Marcar como feito",
+    "untick": "Marcar como não feito"
   },
   "mapEmpty": {
     "selectDeployment": "Selecionar operação",
@@ -1606,6 +1612,149 @@
       "body": "O app abriu vazio, mas há uma cópia de {{when}} neste PC.",
       "yes": "Trazer de volta",
       "no": "Começar vazio"
+    }
+  },
+  "assistant": {
+    "metres": "{{n}} m",
+    "minutes": "{{n}} min",
+    "side": {
+      "front": "em frente",
+      "frontRight": "em frente, à direita",
+      "right": "à direita",
+      "backRight": "atrás, à direita",
+      "back": "atrás de você",
+      "backLeft": "atrás, à esquerda",
+      "left": "à esquerda",
+      "frontLeft": "em frente, à esquerda"
+    },
+    "climb": {
+      "up": "andar de cima",
+      "down": "andar de baixo"
+    },
+    "clock": {
+      "left": "restantes",
+      "scav": "dentro da raid",
+      "leaveIn": "sair em",
+      "leaveNow": "saia agora"
+    },
+    "advice": {
+      "leave": "Saia agora: {{name}} fica a uns {{n}} min daqui.",
+      "leavePlain": "Saia agora: o tempo está acabando.",
+      "soon": "Está quase na hora de sair. Termine o que está fazendo e comece a voltar.",
+      "hot": "Lugar perigoso: {{what}}.",
+      "print": "Tire um print no jogo para eu saber onde você está.",
+      "oldPrint_one": "Seu último print tem {{count}} minuto. Tire outro para eu acertar a direção.",
+      "oldPrint_other": "Seu último print tem {{count}} minutos. Tire outro para eu acertar a direção.",
+      "exits": "Aperte O duas vezes no jogo e tire um print: assim eu sei quais extrações são suas.",
+      "done": "Tudo feito neste mapa. Agora é sair vivo.",
+      "nothing": "Nenhuma missão sua tem lugar marcado neste mapa. Quer uma rota de loot?",
+      "scav": "De Scav, missão quase nunca conta. Quer uma rota de loot?"
+    },
+    "lootRoute": "Rota de loot",
+    "here": "Você está aqui",
+    "next": "Próximo",
+    "done": "Feito",
+    "skip": "Pular",
+    "showOnMap": "Ver no mapa",
+    "then": "Depois",
+    "exitRoute": "Extração da rota",
+    "exitNear": "Extração mais perto",
+    "routeOn": "Rota da raid ligada",
+    "routeOff": "Rota desligada: mostro o lugar mais perto",
+    "routeToggle": "Ligar ou desligar a rota da raid",
+    "noPrint": "Nenhum print nesta raid ainda",
+    "printNow": "Posição atualizada agora",
+    "printAge_one": "Posição de {{count}} min atrás",
+    "printAge_other": "Posição de {{count}} min atrás",
+    "doneHere": "Feito nesta raid",
+    "undo": "Desfazer",
+    "showAll_one": "Mostrar {{count}}",
+    "showAll_other": "Mostrar todos ({{count}})",
+    "unknownObjective": "Objetivo que o app não conhece",
+    "elsewhere": "Você está em raid em {{map}}, e o mapa aberto é outro.",
+    "backTo": "Voltar para {{map}}",
+    "open": "Abrir o assistente",
+    "strip": {
+      "print": "Tire um print"
+    },
+    "before": {
+      "where": "Qual mapa compensa agora",
+      "goal": "O que você quer fazer",
+      "gameTime": "Os dois horários do jogo agora: você escolhe um ao entrar na raid",
+      "length": "Duração da raid de PMC",
+      "bosses": "Chefes deste mapa e a chance de cada um",
+      "mate_one": "{{name}}: {{count}} missão aqui",
+      "mate_other": "{{name}}: {{count}} missões aqui",
+      "quests": "Suas missões aqui",
+      "openQuest": "Abrir esta missão",
+      "pack": "O que levar",
+      "packHelp": "Chaves e itens que as missões deste mapa pedem. Marque as chaves que você tem (fica salvo) e o que já pôs na mochila.",
+      "packed": "Tudo pronto para a raid",
+      "missing_one": "Falta {{count}} item",
+      "missing_other": "Faltam {{count}} itens",
+      "pickups": "Para pegar na raid",
+      "route": "Traçar a rota",
+      "planner": "Ver no Planejador",
+      "or": "ou"
+    },
+    "after": {
+      "waiting": "Em andamento",
+      "scav": "Scav",
+      "ready": "pronto",
+      "ago_one": "há {{count}} min",
+      "ago_other": "há {{count}} min",
+      "quests": "Missões nesta raid",
+      "Finished": "concluída",
+      "Failed": "falhou",
+      "Started": "nova",
+      "passed": "Você passou por aqui. Concluiu?",
+      "passedHelp": "Lugares de missão onde você tirou um print. O que você marcar como feito some do mapa e da rota.",
+      "nothing": "O jogo não registrou nenhuma missão nesta raid.",
+      "today": "Hoje",
+      "raids": "raids",
+      "time": "em raid",
+      "finished": "missões concluídas",
+      "next": "Preparar a próxima raid"
+    },
+    "say": {
+      "metres_one": "{{count}} metro",
+      "metres_other": "{{count}} metros",
+      "here": "Você chegou: {{name}}.",
+      "next": "Próximo: {{name}}. {{where}}.",
+      "exit": "Extração: {{name}}. {{where}}.",
+      "hot": "Cuidado: {{what}}.",
+      "time_one": "Falta {{count}} minuto.",
+      "time_other": "Faltam {{count}} minutos.",
+      "soon_one": "Está quase na hora de sair. {{name}} fica a {{count}} minuto.",
+      "soon_other": "Está quase na hora de sair. {{name}} fica a {{count}} minutos.",
+      "soonPlain": "Está quase na hora de sair.",
+      "leave_one": "Hora de sair! {{name}} fica a {{count}} minuto.",
+      "leave_other": "Hora de sair! {{name}} fica a {{count}} minutos.",
+      "leavePlain": "Hora de sair!",
+      "lastMinutes": "Últimos dois minutos!",
+      "start_one": "Raid em {{map}}, {{count}} minuto.",
+      "start_other": "Raid em {{map}}, {{count}} minutos.",
+      "startScav": "Raid de Scav em {{map}}.",
+      "startQuests_one": "{{count}} missão aqui.",
+      "startQuests_other": "{{count}} missões aqui.",
+      "startPrint": "Tire um print para eu te guiar."
+    },
+    "settings": {
+      "title": "Assistente da raid",
+      "auto": "Abrir sozinho",
+      "autoHint": "Quando a raid começa e quando termina, o painel lateral muda para o assistente. Se você deixou o painel fechado, ele continua fechado.",
+      "strip": "Faixa sobre o mapa",
+      "stripHint": "Durante a raid, com o painel fechado, em outra aba ou no modo compacto: o tempo, o próximo lugar e a extração numa linha em cima do mapa.",
+      "voiceTitle": "Voz",
+      "voice": "Falar durante a raid",
+      "voiceHint": "Depois de cada print, diz para onde ir, a distância e se o lugar é perigoso. Avisa também a hora de sair. Dois prints seguidos: diz tudo de novo. Usa as vozes do Windows, sem internet, no volume dos sons.",
+      "which": "Qual voz",
+      "automatic": "Automática",
+      "rate": "Velocidade",
+      "test": "Ouvir a voz",
+      "testLine": "Próximo: posto de gasolina. 180 metros, à direita.",
+      "noVoice": "Este Windows não tem voz em português. Para instalar: Configurações do Windows, Hora e idioma, Fala.",
+      "noSound": "O volume dos sons está em zero: a voz também fica muda."
     }
   }
 }

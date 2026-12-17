@@ -37,6 +37,7 @@ export interface ExtractRequirement {
   note: string;
   faction: string;
   kind: 'switch' | 'item' | 'transit';
+  poi: Poi;
 }
 
 export interface RaidPrep {
@@ -64,6 +65,20 @@ export interface RaidPrepInput {
 
 const onMap = (mapIds: string[], mapId: string): boolean =>
   mapIds.length === 0 || mapIds.some((id) => canonicalMapId(id) === mapId);
+
+/**
+ * "Key A or key B" says nothing once "key A" is asked for on its own: a choice
+ * that a narrower need already settles goes, and its quests join that need.
+ */
+function withoutSettled(keys: KeyNeed[]): KeyNeed[] {
+  const out: KeyNeed[] = [];
+  for (const k of [...keys].sort((a, b) => a.itemIds.length - b.itemIds.length)) {
+    const narrower = out.find((o) => o.itemIds.every((id) => k.itemIds.includes(id)));
+    if (narrower) narrower.taskIds = [...new Set([...narrower.taskIds, ...k.taskIds])];
+    else out.push({ ...k });
+  }
+  return out.sort((a, b) => keys.findIndex((k) => k.itemIds === a.itemIds) - keys.findIndex((k) => k.itemIds === b.itemIds));
+}
 
 export function buildRaidPrep(input: RaidPrepInput): RaidPrep {
   const mapId = canonicalMapId(input.mapId);
@@ -134,11 +149,12 @@ export function buildRaidPrep(input: RaidPrepInput): RaidPrep {
         note: poi.note ?? '',
         faction: String(meta.faction ?? 'shared'),
         kind: meta.requiresSwitch ? 'switch' : 'item',
+        poi,
       });
     } else if (poi.category === 'transit' && typeof meta.conditions === 'string' && meta.conditions) {
-      extracts.push({ poiId: poi.id, label: poi.label, note: meta.conditions, faction: 'pmc', kind: 'transit' });
+      extracts.push({ poiId: poi.id, label: poi.label, note: meta.conditions, faction: 'pmc', kind: 'transit', poi });
     }
   }
 
-  return { tasks: input.tasks, keys: Array.from(keys.values()), carry, pickups, extracts };
+  return { tasks: input.tasks, keys: withoutSettled(Array.from(keys.values())), carry, pickups, extracts };
 }

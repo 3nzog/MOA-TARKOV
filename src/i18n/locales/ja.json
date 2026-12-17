@@ -59,7 +59,9 @@
     "phone": "スマホで地図",
     "updateSource_one": "GitHubに新しいバージョン（変更{{count}}件）：更新",
     "updateSource_other": "GitHubに新しいバージョン（変更{{count}}件）：更新",
-    "questItems": "タスク用アイテム"
+    "questItems": "タスク用アイテム",
+    "assistant": "アシスタント:行き先、持ち物、離脱のタイミング",
+    "assistantTitle": "アシスタント"
   },
   "settings": {
     "title": "設定",
@@ -114,7 +116,8 @@
       "compact": "コンパクトモード",
       "follow": "スクリーンショット時に位置を追従",
       "grid": "参照グリッド",
-      "minimap": "ミニマップ"
+      "minimap": "ミニマップ",
+      "assistant": "レイドアシスタント"
     },
     "minimap": "ミニマップ(オーバーレイ)",
     "minimapHint": "小さな地図を専用ウィンドウでゲームの上の空いている隅(既定は右上)に表示し、自分を中心に、向いている方向に合わせて回転します。ゲームはボーダーレス表示にしてください — 排他的フルスクリーンの上には表示できません。",
@@ -220,7 +223,8 @@
       "party": "パーティー",
       "integrations": "連携",
       "about": "情報",
-      "devices": "ほかの PC"
+      "devices": "ほかの PC",
+      "assistant": "アシスタントと音"
     },
     "desktopOnly": "デスクトップアプリで利用できます。",
     "creditsIntro": "起動アニメーション：zanwei/glass-icon-reveal（MIT）を元にしたガラス表現。",
@@ -452,7 +456,9 @@
       "credit": "画像：Escape from Tarkov Wiki —",
       "prev": "前へ",
       "next": "次へ"
-    }
+    },
+    "tick": "完了にする",
+    "untick": "未完了に戻す"
   },
   "mapEmpty": {
     "selectDeployment": "出撃先を選択",
@@ -1606,6 +1612,149 @@
       "body": "アプリは空の状態で開きましたが、このPCに{{when}}のコピーがあります。",
       "yes": "戻す",
       "no": "空のまま始める"
+    }
+  },
+  "assistant": {
+    "metres": "{{n}} m",
+    "minutes": "{{n}} 分",
+    "side": {
+      "front": "正面",
+      "frontRight": "右前",
+      "right": "右",
+      "backRight": "右後ろ",
+      "back": "後ろ",
+      "backLeft": "左後ろ",
+      "left": "左",
+      "frontLeft": "左前"
+    },
+    "climb": {
+      "up": "上の階",
+      "down": "下の階"
+    },
+    "clock": {
+      "left": "残り",
+      "scav": "レイド中",
+      "leaveIn": "離脱まで",
+      "leaveNow": "今すぐ離脱"
+    },
+    "advice": {
+      "leave": "今すぐ離脱:{{name}} まで約 {{n}} 分です。",
+      "leavePlain": "今すぐ離脱:時間がありません。",
+      "soon": "そろそろ離脱の時間です。作業を終えて戻り始めましょう。",
+      "hot": "危険な場所:{{what}}。",
+      "print": "現在地を知るため、ゲーム内でスクリーンショットを撮ってください。",
+      "oldPrint_one": "最後のスクリーンショットは {{count}} 分前です。方向を合わせるため、もう一度撮ってください。",
+      "oldPrint_other": "最後のスクリーンショットは {{count}} 分前です。方向を合わせるため、もう一度撮ってください。",
+      "exits": "ゲームで O を 2 回押してスクリーンショットを撮ると、使える脱出地点がわかります。",
+      "done": "このマップでやることは全部終わりました。生きて脱出しましょう。",
+      "nothing": "このマップに場所のあるタスクはありません。漁りルートを作りますか?",
+      "scav": "Scav ではタスクはほとんど進みません。漁りルートを作りますか?"
+    },
+    "lootRoute": "漁りルート",
+    "here": "現在地",
+    "next": "次",
+    "done": "完了",
+    "skip": "スキップ",
+    "showOnMap": "マップで見る",
+    "then": "その後",
+    "exitRoute": "ルートの脱出地点",
+    "exitNear": "最寄りの脱出地点",
+    "routeOn": "レイドルート:オン",
+    "routeOff": "ルートはオフ:一番近い場所を表示中",
+    "routeToggle": "レイドルートのオン/オフ",
+    "noPrint": "このレイドのスクリーンショットはまだありません",
+    "printNow": "位置は更新されたばかりです",
+    "printAge_one": "{{count}} 分前の位置",
+    "printAge_other": "{{count}} 分前の位置",
+    "doneHere": "このレイドで完了",
+    "undo": "元に戻す",
+    "showAll_one": "{{count}} 件を表示",
+    "showAll_other": "すべて表示({{count}})",
+    "unknownObjective": "アプリが知らない目標",
+    "elsewhere": "{{map}} でレイド中ですが、別のマップが開いています。",
+    "backTo": "{{map}} に戻る",
+    "open": "アシスタントを開く",
+    "strip": {
+      "print": "スクリーンショットを撮る"
+    },
+    "before": {
+      "where": "今おすすめのマップ",
+      "goal": "何をしたいか",
+      "gameTime": "現在のゲーム内の 2 つの時刻:出撃時にどちらかを選びます",
+      "length": "PMC レイドの長さ",
+      "bosses": "このマップのボスと出現率",
+      "mate_one": "{{name}}:ここにタスク {{count}} 件",
+      "mate_other": "{{name}}:ここにタスク {{count}} 件",
+      "quests": "ここのタスク",
+      "openQuest": "このタスクを開く",
+      "pack": "持ち物",
+      "packHelp": "このマップのタスクに必要な鍵とアイテム。持っている鍵(記憶されます)と、バックパックに入れた物にチェックを入れてください。",
+      "packed": "レイドの準備完了",
+      "missing_one": "あと {{count}} 個足りません",
+      "missing_other": "あと {{count}} 個足りません",
+      "pickups": "レイドで拾う物",
+      "route": "ルートを作る",
+      "planner": "プランナーで見る",
+      "or": "または"
+    },
+    "after": {
+      "waiting": "進行中",
+      "scav": "Scav",
+      "ready": "準備完了",
+      "ago_one": "{{count}} 分前",
+      "ago_other": "{{count}} 分前",
+      "quests": "このレイドのタスク",
+      "Finished": "完了",
+      "Failed": "失敗",
+      "Started": "新規",
+      "passed": "ここを通りました。完了しましたか?",
+      "passedHelp": "スクリーンショットを撮ったタスクの場所です。完了にした物はマップとルートから消えます。",
+      "nothing": "このレイドでゲームが記録したタスクはありません。",
+      "today": "今日",
+      "raids": "レイド",
+      "time": "レイド時間",
+      "finished": "完了したタスク",
+      "next": "次のレイドの準備"
+    },
+    "say": {
+      "metres_one": "{{count}} メートル",
+      "metres_other": "{{count}} メートル",
+      "here": "到着しました:{{name}}。",
+      "next": "次は {{name}}。{{where}}。",
+      "exit": "脱出地点は {{name}}。{{where}}。",
+      "hot": "注意:{{what}}。",
+      "time_one": "残り {{count}} 分です。",
+      "time_other": "残り {{count}} 分です。",
+      "soon_one": "そろそろ離脱の時間です。{{name}} まで {{count}} 分です。",
+      "soon_other": "そろそろ離脱の時間です。{{name}} まで {{count}} 分です。",
+      "soonPlain": "そろそろ離脱の時間です。",
+      "leave_one": "離脱の時間です!{{name}} まで {{count}} 分です。",
+      "leave_other": "離脱の時間です!{{name}} まで {{count}} 分です。",
+      "leavePlain": "離脱の時間です!",
+      "lastMinutes": "残り 2 分です!",
+      "start_one": "{{map}} のレイド、{{count}} 分です。",
+      "start_other": "{{map}} のレイド、{{count}} 分です。",
+      "startScav": "{{map}} の Scav レイドです。",
+      "startQuests_one": "ここにタスクが {{count}} 件あります。",
+      "startQuests_other": "ここにタスクが {{count}} 件あります。",
+      "startPrint": "スクリーンショットを撮れば案内します。"
+    },
+    "settings": {
+      "title": "レイドアシスタント",
+      "auto": "自動で開く",
+      "autoHint": "レイドの開始時と終了時に、サイドパネルがアシスタントに切り替わります。パネルを閉じていた場合は閉じたままです。",
+      "strip": "マップ上の帯",
+      "stripHint": "レイド中、パネルを閉じている時、別のタブの時、コンパクトモードの時:時間、次の場所、脱出地点をマップの上に 1 行で表示します。",
+      "voiceTitle": "音声",
+      "voice": "レイド中に話す",
+      "voiceHint": "スクリーンショットのたびに、行き先、距離、危険かどうかを伝えます。離脱の時間も知らせます。続けて 2 枚撮ると全部もう一度言います。Windows の音声を使い、インターネット不要、音量はサウンドと同じです。",
+      "which": "音声の種類",
+      "automatic": "自動",
+      "rate": "速さ",
+      "test": "音声を聞く",
+      "testLine": "次はガソリンスタンド。180 メートル、右です。",
+      "noVoice": "この Windows には日本語の音声がありません。Windows の設定、時刻と言語、音声認識から追加できます。",
+      "noSound": "サウンドの音量がゼロなので、音声も聞こえません。"
     }
   }
 }

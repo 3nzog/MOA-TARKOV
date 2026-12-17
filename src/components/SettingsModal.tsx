@@ -18,12 +18,14 @@ import AppearanceSettings from './AppearanceSettings';
 import LinkSettings from '../link/LinkSettings';
 import ConnectionTest from '../net/ConnectionTest';
 import SoundSettings from '../sound/SoundSettings';
+import AssistantSettings from '../assistant/AssistantSettings';
 import { setRoutePrefs, useRoutePrefs } from '../route/routePrefs';
 import StartupSettings from './StartupSettings';
 import BackupSettings from '../backup/BackupSettings';
 import CloudRoster from './CloudRoster';
 import ScavSettings from '../scav/ScavSettings';
 import {
+  Compass,
   Desktop,
   Info,
   Keyboard,
@@ -34,7 +36,7 @@ import {
   UsersThree,
 } from '@phosphor-icons/react';
 
-export type SettingsTab = 'general' | 'appearance' | 'minimap' | 'hotkeys' | 'party' | 'devices' | 'integrations' | 'about';
+export type SettingsTab = 'general' | 'assistant' | 'appearance' | 'minimap' | 'hotkeys' | 'party' | 'devices' | 'integrations' | 'about';
 
 interface SettingsModalProps {
   onClose: () => void;
@@ -196,6 +198,7 @@ export default function SettingsModal({
 
   const tabs: { id: SettingsTab; label: string; icon: React.ReactNode }[] = [
     { id: 'general', label: t('settings.tabs.general'), icon: <SlidersHorizontal weight="duotone" /> },
+    { id: 'assistant', label: t('settings.tabs.assistant'), icon: <Compass weight="duotone" /> },
     { id: 'appearance', label: t('settings.tabs.appearance'), icon: <PaintBrush weight="duotone" /> },
     { id: 'minimap', label: t('settings.tabs.minimap'), icon: <MapTrifold weight="duotone" /> },
     { id: 'hotkeys', label: t('settings.tabs.hotkeys'), icon: <Keyboard weight="duotone" /> },
@@ -224,6 +227,13 @@ export default function SettingsModal({
         </nav>
         <div className="settings-pane" key={tab}>
           {tab === 'appearance' && <AppearanceSettings onReplayIntro={onReplayIntro} />}
+          {tab === 'assistant' && (
+            <div className="settings-body">
+              <AssistantSettings />
+              <SectionLabel help={t('sounds.help')}>{t('sounds.title')}</SectionLabel>
+              <SoundSettings />
+            </div>
+          )}
           {tab === 'general' && (
             <div className="settings-body">
         <SectionLabel>{t('settings.language')}</SectionLabel>
@@ -305,9 +315,6 @@ export default function SettingsModal({
         <BackupSettings version={appVersion} />
 
         <ScavSettings />
-
-        <SectionLabel help={t('sounds.help')}>{t('sounds.title')}</SectionLabel>
-        <SoundSettings />
 
         <SectionLabel help={t('settings.compactModeHint')}>{t('settings.compactMode')}</SectionLabel>
         {compactOnTopOk === false && <p className="settings-err">{t('settings.compactOnTopFailed')}</p>}

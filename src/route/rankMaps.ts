@@ -90,6 +90,11 @@ interface Options {
   weaponKinds: WeaponKind[];
 }
 
+/** What to rank by (the raid route's choices), and what picking a map does. */
+export interface RankingInput extends Omit<Options, 'enabled'> {
+  onPickMap: (mapId: string) => void;
+}
+
 /** Finished rankings, so coming back to one shows it at once (the oldest goes first). */
 const finished = new Map<string, MapRank[]>();
 const KEPT = 8;

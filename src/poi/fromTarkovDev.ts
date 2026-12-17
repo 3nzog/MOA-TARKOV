@@ -80,7 +80,17 @@ function extractToPoi(mapId: string, e: MapExtractRaw): Poi | null {
     label: e.name ?? "Extract",
     note: notes.join(" · "),
     source: "tarkov-dev",
-    meta: { faction, requiresSwitch, requiresItem, isCar, glyph, payItem, payCount },
+    meta: {
+      faction,
+      requiresSwitch,
+      requiresItem,
+      isCar,
+      glyph,
+      payItem,
+      payCount,
+      switches: (e.switches ?? []).map((s) => s.name).filter(Boolean),
+      payName: e.transferItem?.item?.name,
+    },
   };
 }
 

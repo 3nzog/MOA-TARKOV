@@ -59,7 +59,9 @@
     "phone": "Map on phone",
     "updateSource_one": "New version on GitHub ({{count}} change): update",
     "updateSource_other": "New version on GitHub ({{count}} changes): update",
-    "questItems": "Quest items"
+    "questItems": "Quest items",
+    "assistant": "Assistant: where to go, what to bring, when to leave",
+    "assistantTitle": "Assistant"
   },
   "settings": {
     "title": "Settings",
@@ -114,7 +116,8 @@
       "compact": "Compact mode",
       "follow": "Follow position on screenshot",
       "grid": "Reference grid",
-      "minimap": "Minimap overlay"
+      "minimap": "Minimap overlay",
+      "assistant": "Raid assistant"
     },
     "minimap": "Minimap overlay",
     "minimapHint": "A small map in its own window, kept above the game in a corner that stays clear (top-right by default), centered on you and turned to where you look. Your game must run in Borderless mode — nothing can be shown over exclusive fullscreen.",
@@ -220,7 +223,8 @@
       "party": "Party",
       "integrations": "Integrations",
       "about": "About",
-      "devices": "Other PCs"
+      "devices": "Other PCs",
+      "assistant": "Assistant and sounds"
     },
     "desktopOnly": "Available in the desktop app.",
     "creditsIntro": "Opening animation: glass reveal adapted from zanwei/glass-icon-reveal (MIT).",
@@ -452,7 +456,9 @@
       "credit": "Pictures: Escape from Tarkov Wiki —",
       "prev": "Previous",
       "next": "Next"
-    }
+    },
+    "tick": "Mark as done",
+    "untick": "Mark as not done"
   },
   "mapEmpty": {
     "selectDeployment": "Select deployment",
@@ -1606,6 +1612,149 @@
       "body": "The app opened empty, but there is a copy from {{when}} on this PC.",
       "yes": "Bring it back",
       "no": "Start empty"
+    }
+  },
+  "assistant": {
+    "metres": "{{n}} m",
+    "minutes": "{{n}} min",
+    "side": {
+      "front": "ahead",
+      "frontRight": "ahead, to the right",
+      "right": "to the right",
+      "backRight": "behind, to the right",
+      "back": "behind you",
+      "backLeft": "behind, to the left",
+      "left": "to the left",
+      "frontLeft": "ahead, to the left"
+    },
+    "climb": {
+      "up": "one floor up",
+      "down": "one floor down"
+    },
+    "clock": {
+      "left": "left",
+      "scav": "in the raid",
+      "leaveIn": "leave in",
+      "leaveNow": "leave now"
+    },
+    "advice": {
+      "leave": "Leave now: {{name}} is about {{n}} min from here.",
+      "leavePlain": "Leave now: time is running out.",
+      "soon": "Almost time to leave. Finish what you are doing and start heading back.",
+      "hot": "Dangerous place: {{what}}.",
+      "print": "Take a screenshot in the game so I know where you are.",
+      "oldPrint_one": "Your last screenshot is {{count}} minute old. Take another so I get the direction right.",
+      "oldPrint_other": "Your last screenshot is {{count}} minutes old. Take another so I get the direction right.",
+      "exits": "Press O twice in the game and take a screenshot: then I know which exits are yours.",
+      "done": "Everything here is done. Now get out alive.",
+      "nothing": "None of your quests has a place on this map. Want a loot route?",
+      "scav": "Quests almost never count as a Scav. Want a loot route?"
+    },
+    "lootRoute": "Loot route",
+    "here": "You are here",
+    "next": "Next",
+    "done": "Done",
+    "skip": "Skip",
+    "showOnMap": "Show on the map",
+    "then": "Then",
+    "exitRoute": "The route’s exit",
+    "exitNear": "Nearest exit",
+    "routeOn": "Raid route on",
+    "routeOff": "Route off: showing the nearest place",
+    "routeToggle": "Turn the raid route on or off",
+    "noPrint": "No screenshot this raid yet",
+    "printNow": "Position updated just now",
+    "printAge_one": "Position from {{count}} min ago",
+    "printAge_other": "Position from {{count}} min ago",
+    "doneHere": "Done this raid",
+    "undo": "Undo",
+    "showAll_one": "Show {{count}}",
+    "showAll_other": "Show all ({{count}})",
+    "unknownObjective": "An objective the app does not know",
+    "elsewhere": "You are in a raid on {{map}}, and another map is open.",
+    "backTo": "Back to {{map}}",
+    "open": "Open the assistant",
+    "strip": {
+      "print": "Take a screenshot"
+    },
+    "before": {
+      "where": "Which map pays off now",
+      "goal": "What you want to do",
+      "gameTime": "The game’s two times right now: you pick one when you queue",
+      "length": "Length of a PMC raid",
+      "bosses": "Bosses on this map and the chance of each",
+      "mate_one": "{{name}}: {{count}} quest here",
+      "mate_other": "{{name}}: {{count}} quests here",
+      "quests": "Your quests here",
+      "openQuest": "Open this quest",
+      "pack": "What to bring",
+      "packHelp": "Keys and items the quests on this map ask for. Tick the keys you own (it is remembered) and what is already in your backpack.",
+      "packed": "All set for the raid",
+      "missing_one": "{{count}} item missing",
+      "missing_other": "{{count}} items missing",
+      "pickups": "To pick up in the raid",
+      "route": "Plan the route",
+      "planner": "See in the Planner",
+      "or": "or"
+    },
+    "after": {
+      "waiting": "Running",
+      "scav": "Scav",
+      "ready": "ready",
+      "ago_one": "{{count}} min ago",
+      "ago_other": "{{count}} min ago",
+      "quests": "Quests this raid",
+      "Finished": "done",
+      "Failed": "failed",
+      "Started": "new",
+      "passed": "You were here. Did you finish it?",
+      "passedHelp": "Quest places where you took a screenshot. What you mark as done leaves the map and the route.",
+      "nothing": "The game recorded no quest this raid.",
+      "today": "Today",
+      "raids": "raids",
+      "time": "in raid",
+      "finished": "quests done",
+      "next": "Get ready for the next raid"
+    },
+    "say": {
+      "metres_one": "{{count}} metre",
+      "metres_other": "{{count}} metres",
+      "here": "You are there: {{name}}.",
+      "next": "Next: {{name}}. {{where}}.",
+      "exit": "Exit: {{name}}. {{where}}.",
+      "hot": "Careful: {{what}}.",
+      "time_one": "{{count}} minute left.",
+      "time_other": "{{count}} minutes left.",
+      "soon_one": "Almost time to leave. {{name}} is {{count}} minute away.",
+      "soon_other": "Almost time to leave. {{name}} is {{count}} minutes away.",
+      "soonPlain": "Almost time to leave.",
+      "leave_one": "Time to leave! {{name}} is {{count}} minute away.",
+      "leave_other": "Time to leave! {{name}} is {{count}} minutes away.",
+      "leavePlain": "Time to leave!",
+      "lastMinutes": "Last two minutes!",
+      "start_one": "Raid on {{map}}, {{count}} minute.",
+      "start_other": "Raid on {{map}}, {{count}} minutes.",
+      "startScav": "Scav raid on {{map}}.",
+      "startQuests_one": "{{count}} quest here.",
+      "startQuests_other": "{{count}} quests here.",
+      "startPrint": "Take a screenshot and I will guide you."
+    },
+    "settings": {
+      "title": "Raid assistant",
+      "auto": "Open by itself",
+      "autoHint": "When a raid starts and when it ends, the side panel switches to the assistant. If you left the panel closed, it stays closed.",
+      "strip": "Strip over the map",
+      "stripHint": "In a raid, with the panel closed, on another tab or in compact mode: the time, the next place and the exit in one line over the map.",
+      "voiceTitle": "Voice",
+      "voice": "Speak during the raid",
+      "voiceHint": "After each screenshot it says where to go, how far, and whether the place is dangerous. It also tells you when to leave. Two screenshots in a row: it says everything again. Uses the Windows voices, no internet, at the volume of the sounds.",
+      "which": "Which voice",
+      "automatic": "Automatic",
+      "rate": "Speed",
+      "test": "Hear the voice",
+      "testLine": "Next: gas station. 180 metres, to the right.",
+      "noVoice": "This Windows has no voice in English. To install one: Windows Settings, Time & language, Speech.",
+      "noSound": "The sound volume is at zero: the voice is silent too."
     }
   }
 }

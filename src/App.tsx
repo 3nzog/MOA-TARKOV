@@ -29,6 +29,7 @@ import SquadMarkerLayer from './map/SquadMarkerLayer';
 import DrawLayer from './map/DrawLayer';
 import MapToolsDock from './map/MapToolsDock';
 import FollowCamera from './map/FollowCamera';
+import FlyTo, { type FlyTarget } from './map/FlyTo';
 import SquadQuestLayer from './map/SquadQuestLayer';
 import RouteLayer from './route/RouteLayer';
 import HeatLayer from './route/HeatLayer';
@@ -42,6 +43,11 @@ import { aggregateNeeds } from './progression/needs';
 import { countInventory, type SeenItems } from './progression/inventoryCount';
 import { makeNames } from './planner/names';
 import { useQuestScreen } from './quests/useQuestScreen';
+import { withoutTicked } from './quests/ticked';
+import AssistantStrip from './assistant/AssistantStrip';
+import AssistantVoice from './assistant/AssistantVoice';
+import { assistantPrefs, useAssistantPrefs } from './assistant/prefs';
+import { useAssistant } from './assistant/useAssistant';
 import SquadQuestSummary from './components/SquadQuestSummary';
 import { useSettings } from './app/useSettings';
 import { useRailWidth } from './app/useRailWidth';
@@ -63,7 +69,7 @@ import { useSnapshotRefresh } from './app/useSnapshotRefresh';
 import { useScavTimer } from './scav/scavTimer';
 import ScavChip from './scav/ScavChip';
 import RaidSideAsk from './scav/RaidSideAsk';
-import { oncePerPoi, reqLabels, useExitReqs } from './map/extractReqs';
+import { dataLabels, oncePerPoi, reqLabels, useExitReqs } from './map/extractReqs';
 import { exitBadges, exitBadgesHtml } from './map/exitBadges';
 import { bossList } from './route/describe';
 import { useHideoutAlarms, type HideoutTimer } from './hideout/timers';
@@ -143,6 +149,7 @@ const GunsmithBench = lazy(() => import('./gunsmith/GunsmithBench'));
 const BallisticsPanel = lazy(() => import('./ballistics/BallisticsPanel'));
 const MapInfoCard = lazy(() => import('./map/MapInfoCard'));
 const PhoneModal = lazy(() => import('./phone/PhoneModal'));
+const AssistantPanel = lazy(() => import('./assistant/AssistantPanel'));
 import { knownSymbol, setSelfSymbol, useSelfSymbol } from './squad/symbols';
 import { hexForColorId } from '../shared/squadProtocol';
 
@@ -198,6 +205,10 @@ function App() {
   });
   const { questState, loading, error } = quests;
   const { selectedMapId, setSelectedMapId, selectedMapDef } = useSelectedMap(questState);
+  const planner = usePlanner();
+  // What is left to do: an objective ticked as done leaves the map, the route
+  // and the small maps (the quest lists keep it, crossed out).
+  const openQuests = useMemo(() => questState && withoutTicked(questState, planner.checkedObjectives), [questState, planner.checkedObjectives]);
   // A map change closes the card of the previous map.
   const [cardMapId, setCardMapId] = useState(selectedMapId);
   if (cardMapId !== selectedMapId) {
@@ -205,7 +216,6 @@ function App() {
     setMapCard(null);
   }
   const raidHistory = useRaidHistory();
-  const planner = usePlanner();
   const compact = useCompactMode();
   // Progression data loads the first time the planner opens (lazy, ~2 MB).
   // Also needed on the map: which quests the player can take now (upcoming pins).
@@ -219,6 +229,7 @@ function App() {
   const [priceCardSeen, setPriceCardSeen] = useState(false);
   const progressionLoad = useProgressionData(
     railSection === 'planner' ||
+      railSection === 'assistant' ||
       railSection === 'questItems' ||
       appearance.upcomingQuests ||
       (routePrefs.on && routePrefs.goal === 'hideout') ||
@@ -576,10 +587,10 @@ function App() {
   // a few points (active objectives, the extracts of your side) on this map.
   const minimapFeedPoints = useMemo(
     () =>
-      selectedMapId && questState
+      selectedMapId && openQuests
         ? minimapPoints(
             selectedMapId,
-            questState.availableObjectivesByMap[selectedMapId] ?? [],
+            openQuests.availableObjectivesByMap[selectedMapId] ?? [],
             pois.currentPois,
             60,
             tierOf,
@@ -587,7 +598,7 @@ function App() {
             minimapSnipers,
           )
         : [],
-    [selectedMapId, questState, pois.currentPois, tierOf, showOtherExits, minimapSnipers],
+    [selectedMapId, openQuests, pois.currentPois, tierOf, showOtherExits, minimapSnipers],
   );
   const minimapSelf = useMemo(() => ({ symbol: selfSymbol, color: selfColor }), [selfSymbol, selfColor]);
   // Raid clock: time left for a PMC (map length from the raid's start), time in raid otherwise.
@@ -706,7 +717,7 @@ function App() {
   }, [stashSeen, progressionData, quests.tasks, questStatuses, needsScope, plannerChecked, stationLevels, collected, updatePlanner, notify, t]);
   const route = useRaidRoute({
     mapId: selectedMapId,
-    own: questState,
+    own: openQuests,
     mateStates: squadSync.squadQuestStates,
     squad,
     selfName: squad.members.find((m) => m.id === squad.selfId)?.name ?? t('route.you'),
@@ -723,8 +734,8 @@ function App() {
     [squad.selfId, squad.members, selfColor, t],
   );
   const rankPeople = useMemo(
-    () => [{ who: rankSelf, state: questState }, ...route.mates.map((m) => ({ who: m, state: squadSync.squadQuestStates[m.id] }))],
-    [rankSelf, questState, route.mates, squadSync.squadQuestStates],
+    () => [{ who: rankSelf, state: openQuests }, ...route.mates.map((m) => ({ who: m, state: squadSync.squadQuestStates[m.id] }))],
+    [rankSelf, openQuests, route.mates, squadSync.squadQuestStates],
   );
   const mapRanking = useMemo(
     () => ({
@@ -748,6 +759,25 @@ function App() {
   // Item names for the loot route's stops (loaded once a loot goal or "loot on the way" is on).
   const routeItemNames = useItemNames(route.on && (route.goal !== 'quests' || route.lootOnWay));
   useSoundAlerts({ raid: minimapRaid, toExit: route.toExit, routeDone: route.doneCount, hotKey: route.selfHeat?.key ?? null });
+  // The raid's assistant (src/assistant): the panel, the strip over the map and
+  // the voice all speak from these facts.
+  const assistantPref = useAssistantPrefs();
+  const assistant = useAssistant({
+    now: raidClock,
+    history: raidHistory.history,
+    live: liveRaid,
+    raid: minimapRaid,
+    side: liveRaidSide,
+    raidMapId: liveRaidMapId,
+    mapId: selectedMapId,
+    route,
+    playerPos,
+    own: openQuests,
+    selfId: rankSelf.id,
+    exitsRead: panelExitIds !== null,
+    checked: planner.checkedObjectives,
+    toggleObjective: planner.toggleObjective,
+  });
   const minimapMates = useMemo(
     () =>
       squad.members.flatMap((m) => {
@@ -838,23 +868,28 @@ function App() {
   const exitReqsOf = useExitReqs(selectedMapId);
   // Both answers are worked out once per POI (the map asks on every render),
   // again when the wiki rows, the exits' names or the language change.
+  const exitNeedsOf = useMemo(
+    () =>
+      oncePerPoi((p: Poi) => {
+        if (p.category !== 'extract') return null;
+        const reqs = exitReqsOf?.([...(exitAliases[p.id] ?? []), p.label]);
+        // No wiki row for it (or the wiki not read yet): what the map data says.
+        return (reqs ? reqLabels(reqs, t) : dataLabels(p, t)).join(' · ');
+      }),
+    [exitReqsOf, exitAliases, t],
+  );
   const describePoi = useMemo(
     () =>
-      exitReqsOf
-        ? oncePerPoi((p: Poi) => {
-            if (p.category === 'boss') {
-              const here = (p.meta as { here?: { name: string; chance: number }[] } | undefined)?.here ?? [];
-              return here.length > 0 ? t('route.bosses.here', { list: bossList(here) }) : null;
-            }
-            if (p.category !== 'extract') return null;
-            const faction = typeof p.meta?.faction === 'string' ? t(`mapCard.faction.${p.meta.faction}`, { defaultValue: '' }) : '';
-            const reqs = exitReqsOf([...(exitAliases[p.id] ?? []), p.label]);
-            // No wiki row for it: the data's own note stays.
-            if (!reqs) return null;
-            return [faction, ...reqLabels(reqs, t)].filter(Boolean).join(' · ');
-          })
-        : undefined,
-    [exitReqsOf, exitAliases, t],
+      oncePerPoi((p: Poi) => {
+        if (p.category === 'boss') {
+          const here = (p.meta as { here?: { name: string; chance: number }[] } | undefined)?.here ?? [];
+          return here.length > 0 ? t('route.bosses.here', { list: bossList(here) }) : null;
+        }
+        if (p.category !== 'extract') return null;
+        const faction = typeof p.meta?.faction === 'string' ? t(`mapCard.faction.${p.meta.faction}`, { defaultValue: '' }) : '';
+        return [faction, exitNeedsOf(p)].filter(Boolean).join(' · ');
+      }),
+    [exitNeedsOf, t],
   );
   // The same requirements as small pictures next to each exit's name.
   const exitBadgesOf = useMemo(
@@ -872,9 +907,17 @@ function App() {
   const routeExitNote = useCallback(
     (id: string) => {
       const p = currentPois.find((x) => x.id === id);
-      return p && describePoi ? describePoi(p) : null;
+      return p ? describePoi(p) : null;
     },
     [currentPois, describePoi],
+  );
+  // What an exit asks for, without its side (you are in the raid: you know it).
+  const assistantExitNote = useCallback(
+    (id: string) => {
+      const p = currentPois.find((x) => x.id === id);
+      return p ? exitNeedsOf(p) : null;
+    },
+    [currentPois, exitNeedsOf],
   );
   const heatOn = route.on && route.heat.on;
   const { sources: heatSources, phase: heatPhase } = route.heat;
@@ -896,7 +939,7 @@ function App() {
       selected: [...pois.selectedPoiIds],
       sniperRange: appearance.sniperRange,
       sniperCone: appearance.sniperCone,
-      objectives: showOwn && questState ? slim(questState.availableObjectivesByMap[selectedMapId] ?? []) : [],
+      objectives: showOwn && openQuests ? slim(openQuests.availableObjectivesByMap[selectedMapId] ?? []) : [],
       upcoming: showOwn && appearance.upcomingQuests ? slim(upcomingObjectives) : null,
       shared: [...squadSync.sharedQuestIds],
       questNames: appearance.questNames,
@@ -913,7 +956,7 @@ function App() {
       exitReqs: Object.fromEntries(
         pois.currentPois
           .filter(isPoiVisible)
-          .map((p) => [p.id, describePoi?.(p) ?? null] as const)
+          .map((p) => [p.id, describePoi(p)] as const)
           .filter((e): e is readonly [string, string] => !!e[1]),
       ),
     };
@@ -935,7 +978,7 @@ function App() {
     appearance.questNames,
     appearance.placeLabels,
     appearance.mapStyle,
-    questState,
+    openQuests,
     upcomingObjectives,
     drawing.ownDraws,
     drawing.myDrawHex,
@@ -981,6 +1024,21 @@ function App() {
     setRailSection(lastPanel.current);
     setScreenAmmo(null);
   }, []);
+  // A raid started or ended: the side panel turns to the assistant (a page
+  // closes for it; a panel the player closed stays closed).
+  const raidKey = liveRaid?.startedAt ?? null;
+  const raidBefore = useRef(raidKey);
+  useEffect(() => {
+    if (raidBefore.current === raidKey) return;
+    raidBefore.current = raidKey;
+    if (!assistantPrefs().auto) return;
+    setRailSection((cur) => ((isPageSection(cur) ? lastPanel.current : cur) === null ? null : 'assistant'));
+  }, [raidKey]);
+  // Shows a place on the map: a stop of the assistant, an exit, a search result.
+  const [flyTo, setFlyTo] = useState<FlyTarget | null>(null);
+  const showPlace = useCallback((mapId: string, at: { x: number; z: number }) => {
+    setFlyTo((cur) => ({ n: (cur?.n ?? 0) + 1, mapId, x: at.x, z: at.z }));
+  }, []);
   const pageOpen = isPageSection(railSection) && !compact.compact;
 
   const { setFollowCenter } = settings;
@@ -988,6 +1046,10 @@ function App() {
   const { toggle: toggleCompact, setCompact } = compact;
   const hotkeyHandlers = useMemo<Record<HotkeyAction, () => void>>(
     () => ({
+      assistant: () => {
+        setCompact(false);
+        handleToggleSection('assistant');
+      },
       quests: () => {
         setCompact(false);
         handleToggleSection('quests');
@@ -1039,6 +1101,25 @@ function App() {
     );
   }, [questState, selectedMapId]);
 
+  const logMapName = useCallback((location: string | null) => {
+    const id = location ? mapIdFromLogLocation(location) : null;
+    return (id && SUPPORTED_MAP_NAMES[id]) || location || '';
+  }, []);
+  const mapQuestCount = (selectedMapId && questState?.availableTasksByMap[selectedMapId]?.length) || 0;
+  // Who in the party has quests on this map, for the assistant.
+  const assistantMates = useMemo(
+    () =>
+      squad.members
+        .map((m) => ({
+          id: m.id,
+          name: m.name,
+          color: hexForColorId(m.colorId),
+          count: m.id === squad.selfId || !selectedMapId ? 0 : (squadSync.squadQuestStates[m.id]?.availableTasksByMap[selectedMapId]?.length ?? 0),
+        }))
+        .filter((m) => m.count > 0),
+    [squad.members, squad.selfId, selectedMapId, squadSync.squadQuestStates],
+  );
+
   // Rows for the pinned map picker + the deployment-board empty state.
   const mapRows = useMemo(
     () =>
@@ -1081,11 +1162,7 @@ function App() {
           activeSection={railSection}
           onToggleSection={handleToggleSection}
           squadCount={squad.inSquad ? squad.members.length : undefined}
-          questCount={
-            questState && selectedMapId
-              ? questState.availableTasksByMap[selectedMapId]?.length ?? 0
-              : 0
-          }
+          questCount={mapQuestCount}
           updateLabel={update.label}
           updating={update.updating}
           onUpdate={update.apply}
@@ -1100,6 +1177,7 @@ function App() {
           onPhone={phone.available ? () => setPhoneOpen(true) : undefined}
           onCompact={toggleCompact}
           hints={{
+            assistant: hotkeys.map.assistant,
             quests: hotkeys.map.quests,
             intel: hotkeys.map.intel,
             squad: hotkeys.map.squad,
@@ -1136,7 +1214,8 @@ function App() {
                     <span className="raid-pill__text">
                       {t('raidPill.live', { map: liveRaidMapName })}
                     </span>
-                    {minimapRaid && (
+                    {/* The assistant has the clock in big already. */}
+                    {minimapRaid && railSection !== 'assistant' && (
                       <span className="raid-pill__clock mono" title={t(minimapRaid.endsAt ? 'raidPill.leftHint' : 'raidPill.elapsedHint')}>
                         <RaidPillClock startedAt={minimapRaid.startedAt} endsAt={minimapRaid.endsAt} />
                       </span>
@@ -1160,7 +1239,9 @@ function App() {
             )}
             <div className="rail-panel__header">
               <h2 className="rail-panel__title">
-                {railSection === 'quests'
+                {railSection === 'assistant'
+                  ? t('rail.assistantTitle')
+                  : railSection === 'quests'
                   ? t('rail.quests')
                   : railSection === 'intel'
                     ? t('rail.intel')
@@ -1188,6 +1269,48 @@ function App() {
                 </>
               ) : !questState ? (
                 <p className="muted">{loading ? t('common.loadingQuestData') : t('common.noQuestData')}</p>
+              ) : railSection === 'assistant' ? (
+                <Suspense fallback={<Spinner size="md" />}>
+                  <AssistantPanel
+                    assistant={assistant}
+                    mapId={selectedMapId}
+                    mapName={selectedMapName}
+                    raidMapId={liveRaidMapId}
+                    raidMapName={liveRaidMapName}
+                    side={liveRaidSide}
+                    route={route}
+                    itemNames={routeItemNames}
+                    exitNote={assistantExitNote}
+                    load={progressionLoad}
+                    tasks={quests.tasks}
+                    questState={questState}
+                    planner={planner}
+                    pois={pois.currentPois}
+                    mates={assistantMates}
+                    ranking={mapRanking}
+                    history={raidHistory.history}
+                    scav={scav}
+                    logMapName={logMapName}
+                    onShowStop={(stop) => {
+                      if (selectedMapId) showPlace(selectedMapId, stop);
+                      const first = stop.items[0];
+                      if (first) selection.pin('objective', first.objective.id);
+                    }}
+                    onShowExit={(exit) => selectedMapId && showPlace(selectedMapId, exit)}
+                    onTask={(id) => {
+                      setRailSection('quests');
+                      selection.pin('task', id);
+                    }}
+                    onPlanner={() => {
+                      setPlannerTab('raid');
+                      setRailSection('planner');
+                    }}
+                    onRoute={() => {
+                      route.setOn(true);
+                      setRoutePrefs({ panel: true });
+                    }}
+                  />
+                </Suspense>
               ) : railSection === 'quests' ? (
                 <QuestSidebar
                   selectedMapId={selectedMapId}
@@ -1201,6 +1324,8 @@ function App() {
                   onHoverObjective={selection.setHoveredObjectiveId}
                   pinned={selection.pinned}
                   onTogglePin={selection.togglePin}
+                  ticked={planner.checkedObjectives}
+                  onTick={planner.toggleObjective}
                 />
               ) : (
                 <PoiFilterPanel
@@ -1342,6 +1467,16 @@ function App() {
               {!error && relativeStale && (
                 <div className="shell-warn">{t('common.staleData', { time: relativeStale })}</div>
               )}
+              {assistant.facts && assistantPref.strip && !(railOpen && railSection === 'assistant') && (
+                <AssistantStrip
+                  facts={assistant.facts}
+                  onOpen={() => {
+                    setCompact(false);
+                    setRailSection('assistant');
+                  }}
+                />
+              )}
+              {assistant.facts && assistantPref.voice && <AssistantVoice facts={assistant.facts} mapName={liveRaidMapName} quests={mapQuestCount} />}
               {selectedMapId && questState ? (
                 <>
                   <MapView
@@ -1353,7 +1488,7 @@ function App() {
                     {squadSync.showOwnOnMap && (
                       <MarkerLayer
                         mapId={selectedMapId}
-                        objectives={questState.availableObjectivesByMap[selectedMapId] ?? EMPTY_OBJECTIVES}
+                        objectives={openQuests?.availableObjectivesByMap[selectedMapId] ?? EMPTY_OBJECTIVES}
                         highlightedTaskId={selection.hoveredTaskId ?? (selection.pinned?.kind === 'task' ? selection.pinned.id : null)}
                         highlightedObjectiveId={selection.hoveredObjectiveId ?? (selection.pinned?.kind === 'objective' ? selection.pinned.id : null)}
                         floors={selectedMapDef?.floors}
@@ -1391,6 +1526,7 @@ function App() {
                       zoom={settings.followZoom}
                       enabled={settings.followCenter}
                     />
+                    <FlyTo mapId={selectedMapId} target={flyTo} zoom={settings.followZoom} />
                     <SquadmateLayer mapId={selectedMapId} hide={gamePcMember} />
                     <DangerZoneLayer
                       mapId={selectedMapId}

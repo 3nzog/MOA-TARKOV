@@ -8,14 +8,13 @@ import type { Poi } from '../poi/types';
 import { aggregateNeeds } from '../progression/needs';
 import type { QuestInfo } from '../progression/status';
 import type { RaidSide } from '../state/raidHistory';
-import { buildRaidPrep, type RaidPrep } from '../progression/raidPrep';
+import { dataLabels } from '../map/extractReqs';
+import { buildRaidPrep, type ExtractRequirement, type RaidPrep } from '../progression/raidPrep';
 import { useSquad } from '../squad/useSquad';
 import { hexForColorId } from '../../shared/squadProtocol';
 import { Button, Chip, HelpTip, SectionLabel, Toggle } from '../ui';
 import BestMaps, { type BestMapsProps } from './BestMaps';
-import { useMapRanking } from '../route/rankMaps';
-import type { RouteGoal, WeaponKind } from '../route/targets';
-import type { RouteWho } from '../route/plan';
+import { useMapRanking, type RankingInput } from '../route/rankMaps';
 import type { Names } from './names';
 import type { PlannerCtx } from './PlannerPanel';
 
@@ -35,26 +34,24 @@ interface Props {
   panelExits: string[] | null;
   onOpenQuest: (id: string) => void;
   /** "Which map pays off": what to rank by and who counts (the raid route's choices). */
-  ranking?: {
-    goal: RouteGoal;
-    people: { who: RouteWho; state: DerivedQuestState | null | undefined }[];
-    poisByMapId: Record<string, Poi[]>;
-    hideoutNeeds?: ReadonlySet<string>;
-    weaponKinds: WeaponKind[];
-    onPickMap: (mapId: string) => void;
-  };
+  ranking?: RankingInput;
   /** The raid route's objectives on this map (quests goal), for "only what the route needs". */
   routeObjectives?: ReadonlySet<string> | null;
 }
 
 /** The ranking, computed only while the tab is open (it mounts this). */
-function Ranking({ r, selectedMapId }: { r: NonNullable<Props['ranking']>; selectedMapId: string | null }) {
+function Ranking({ r, selectedMapId }: { r: RankingInput; selectedMapId: string | null }) {
   const { ranks, computing } = useMapRanking({ enabled: true, ...r });
   const props: BestMapsProps = { ranks, computing, goal: r.goal, selectedMapId, onPick: r.onPickMap };
   return <BestMaps {...props} />;
 }
 
-function checklistText(prep: RaidPrep, mapName: string, names: Names, t: (k: string, o?: Record<string, unknown>) => string): string {
+type Translate = (k: string, o?: Record<string, unknown>) => string;
+
+/** What an exit asks for, in the player's language (a transit's conditions are the game's own text). */
+const exitNeeds = (e: ExtractRequirement, t: Translate): string => (e.kind === 'transit' ? e.note : dataLabels(e.poi, t).join(' · ') || e.note);
+
+function checklistText(prep: RaidPrep, mapName: string, names: Names, t: Translate): string {
   const lines = [`${mapName}`];
   if (prep.keys.length) {
     lines.push('', `${t('planner.raid.keys')}:`);
@@ -70,7 +67,7 @@ function checklistText(prep: RaidPrep, mapName: string, names: Names, t: (k: str
   }
   if (prep.extracts.length) {
     lines.push('', `${t('planner.raid.extracts')}:`);
-    for (const e of prep.extracts) lines.push(`- ${e.label}: ${e.note}`);
+    for (const e of prep.extracts) lines.push(`- ${e.label}: ${exitNeeds(e, t)}`);
   }
   return lines.join('\n');
 }
@@ -325,7 +322,7 @@ export default function RaidPrepTab({
             <li key={e.poiId}>
               <span>
                 {e.label}
-                <span className="planner-item-line">{e.note}</span>
+                <span className="planner-item-line">{exitNeeds(e, t)}</span>
               </span>
             </li>
           ))}

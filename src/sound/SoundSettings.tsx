@@ -1,4 +1,4 @@
-// Settings → General: the sound alerts (on/off, volume, which ones), each with a test button.
+// Settings → Assistant and sounds: the sound alerts (on/off, volume, which ones), each with a test button.
 import { useTranslation } from 'react-i18next';
 import { SpeakerHigh } from '@phosphor-icons/react';
 import { HelpTip, IconButton, Slider, Toggle } from '../ui';

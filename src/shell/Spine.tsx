@@ -20,12 +20,13 @@ import {
   Target,
   DeviceMobile,
   Package,
+  Compass,
 } from '@phosphor-icons/react';
 import { Tooltip } from '../ui';
 
 // The map is NOT a section: it's the top-level selection, pinned above every
 // section's panel body (see .rail-panel__map in App.tsx).
-export type RailSection = 'quests' | 'intel' | 'squad' | 'planner' | 'questItems' | 'gunsmith' | 'ballistics';
+export type RailSection = 'assistant' | 'quests' | 'intel' | 'squad' | 'planner' | 'questItems' | 'gunsmith' | 'ballistics';
 
 export interface SpineProps {
   side: 'left' | 'right';
@@ -124,6 +125,7 @@ export default function Spine({
         <BrandMark />
       </div>
 
+      {section('assistant', t('rail.assistant'), <Compass weight={activeSection === 'assistant' ? 'fill' : 'regular'} />)}
       {section(
         'quests',
         t('rail.questsOnMap'),

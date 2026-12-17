@@ -194,7 +194,10 @@ export default function InRaid({ assistant, facts, side, raidSeconds, route, nam
             {rest.map((s) => (
               <li key={s.stop.id}>
                 <button type="button" onClick={() => onShowStop(s.stop)}>
-                  <span>{stopTitle(s.stop, t)}</span>
+                  <span>
+                    {stopTitle(s.stop, t)}
+                    <em>{stopWork(s.stop, t, names)[0]}</em>
+                  </span>
                   {s.aim && <small className="mono">{farText(s.aim, t)}</small>}
                 </button>
               </li>

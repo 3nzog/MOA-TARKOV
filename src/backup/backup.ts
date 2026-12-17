@@ -42,6 +42,7 @@ export const BACKUP_KEYS = [
   'tc_scav_v1',
   'tc_sounds_v1',
   'tc_startup_v1',
+  'tc_assistant_v1',
   'tc_close_choice_v1',
   'tc_player_symbol_v1',
   'tc_ammo_buy_v1',

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TarkovTask } from "../api/types";
 import type { DerivedQuestState } from "../quests/derive";
 import QuestGuide from "../quests/QuestGuide";
-import { Camera } from "@phosphor-icons/react";
+import { Camera, Check } from "@phosphor-icons/react";
 import { useWikiLinks } from "../quests/wikiLinks";
 
 interface QuestSidebarProps {
@@ -18,6 +18,9 @@ interface QuestSidebarProps {
   onHoverObjective: (objectiveId: string | null) => void;
   pinned: { kind: 'task' | 'objective'; id: string } | null;
   onTogglePin: (kind: 'task' | 'objective', id: string) => void;
+  /** Objectives the player marked as done (they leave the map and the route). */
+  ticked: ReadonlySet<string>;
+  onTick: (objectiveId: string) => void;
 }
 
 export default function QuestSidebar({
@@ -32,6 +35,8 @@ export default function QuestSidebar({
   onHoverObjective,
   pinned,
   onTogglePin,
+  ticked,
+  onTick,
 }: QuestSidebarProps): React.JSX.Element {
   const { t } = useTranslation();
   const [lockedOpen, setLockedOpen] = useState(false);
@@ -150,6 +155,7 @@ export default function QuestSidebar({
               const hasPos = positionedObjectiveIds.has(obj.id);
               const objHovered = hoveredObjectiveId === obj.id;
               const objPinned = pinned?.kind === 'objective' && pinned.id === obj.id;
+              const done = ticked.has(obj.id);
               return (
                 <li
                   key={obj.id}
@@ -157,7 +163,7 @@ export default function QuestSidebar({
                     if (el) objectiveRowRefs.current.set(obj.id, el);
                     else objectiveRowRefs.current.delete(obj.id);
                   }}
-                  className={`objective-row${objHovered ? " hovered" : ""}${objPinned ? " pinned" : ""}${hasPos ? "" : " no-pos"}`}
+                  className={`objective-row${objHovered ? " hovered" : ""}${objPinned ? " pinned" : ""}${hasPos ? "" : " no-pos"}${done ? " is-ticked" : ""}`}
                   onMouseEnter={() => hasPos && onHoverObjective(obj.id)}
                   onMouseLeave={() => hasPos && onHoverObjective(null)}
                   onClick={(e) => {
@@ -169,6 +175,20 @@ export default function QuestSidebar({
                 >
                   {obj.description ?? obj.type}
                   {objPinned && <span className="pin-tag">{t('quests.pinned')}</span>}
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={done}
+                    aria-label={t(done ? 'quests.untick' : 'quests.tick')}
+                    title={t(done ? 'quests.untick' : 'quests.tick')}
+                    className="objective-tick"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onTick(obj.id);
+                    }}
+                  >
+                    <Check weight="bold" />
+                  </button>
                 </li>
               );
             })}

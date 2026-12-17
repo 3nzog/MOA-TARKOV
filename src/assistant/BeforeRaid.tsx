@@ -11,24 +11,12 @@ import { raidMinutes } from '../map/raidDuration';
 import { makeNames } from '../planner/names';
 import type { Poi } from '../poi/types';
 import { buildRaidPrep } from '../progression/raidPrep';
-import type { DerivedQuestState } from '../quests/derive';
 import { bossList, shortNumber } from '../route/describe';
-import type { RouteWho } from '../route/plan';
-import { useMapRanking } from '../route/rankMaps';
-import type { RouteGoal, WeaponKind } from '../route/targets';
+import { useMapRanking, type RankingInput } from '../route/rankMaps';
+import type { RouteGoal } from '../route/targets';
 import type { RaidRoute } from '../route/useRaidRoute';
 import { Button, SectionLabel, Segmented, Spinner } from '../ui';
 import { gameTimes, hasGameTime, hhmm, isNight } from './tarkovTime';
-
-/** What the ranking of maps is worked out from (the raid route's choices). */
-export interface RankingInput {
-  goal: RouteGoal;
-  people: { who: RouteWho; state: DerivedQuestState | null | undefined }[];
-  poisByMapId: Record<string, Poi[]>;
-  hideoutNeeds?: ReadonlySet<string>;
-  weaponKinds: WeaponKind[];
-  onPickMap: (mapId: string) => void;
-}
 
 interface Props {
   ranking: RankingInput;

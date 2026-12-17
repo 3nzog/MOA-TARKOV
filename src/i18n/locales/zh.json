@@ -59,7 +59,9 @@
     "phone": "手机地图",
     "updateSource_one": "GitHub 上有新版本（{{count}} 项更改）：更新",
     "updateSource_other": "GitHub 上有新版本（{{count}} 项更改）：更新",
-    "questItems": "任务物品"
+    "questItems": "任务物品",
+    "assistant": "助手:去哪里、带什么、何时撤离",
+    "assistantTitle": "助手"
   },
   "settings": {
     "title": "设置",
@@ -114,7 +116,8 @@
       "compact": "紧凑模式",
       "follow": "截图时跟随位置",
       "grid": "参考网格",
-      "minimap": "小地图悬浮窗"
+      "minimap": "小地图悬浮窗",
+      "assistant": "战局助手"
     },
     "minimap": "小地图悬浮窗",
     "minimapHint": "在独立窗口中显示的小地图,置于游戏上方的空闲角落(默认右上角),以你为中心并随视角旋转。游戏需使用无边框模式 — 独占全屏之上无法显示任何内容。",
@@ -220,7 +223,8 @@
       "party": "小队",
       "integrations": "集成",
       "about": "关于",
-      "devices": "其他电脑"
+      "devices": "其他电脑",
+      "assistant": "助手与声音"
     },
     "desktopOnly": "在桌面应用中可用。",
     "creditsIntro": "开场动画：玻璃效果改编自 zanwei/glass-icon-reveal（MIT）。",
@@ -452,7 +456,9 @@
       "credit": "图片：Escape from Tarkov Wiki —",
       "prev": "上一张",
       "next": "下一张"
-    }
+    },
+    "tick": "标记为完成",
+    "untick": "取消完成标记"
   },
   "mapEmpty": {
     "selectDeployment": "选择部署地点",
@@ -1606,6 +1612,149 @@
       "body": "应用打开时是空的，但这台电脑上有一份 {{when}} 的备份。",
       "yes": "找回",
       "no": "从空白开始"
+    }
+  },
+  "assistant": {
+    "metres": "{{n}} 米",
+    "minutes": "{{n}} 分钟",
+    "side": {
+      "front": "正前方",
+      "frontRight": "右前方",
+      "right": "右侧",
+      "backRight": "右后方",
+      "back": "身后",
+      "backLeft": "左后方",
+      "left": "左侧",
+      "frontLeft": "左前方"
+    },
+    "climb": {
+      "up": "上一层",
+      "down": "下一层"
+    },
+    "clock": {
+      "left": "剩余",
+      "scav": "战局中",
+      "leaveIn": "撤离倒计时",
+      "leaveNow": "立即撤离"
+    },
+    "advice": {
+      "leave": "立即撤离:{{name}} 距离约 {{n}} 分钟。",
+      "leavePlain": "立即撤离:时间快到了。",
+      "soon": "快到撤离时间了。收尾并开始往回走。",
+      "hot": "危险地点:{{what}}。",
+      "print": "在游戏中截一张图,我才知道你在哪里。",
+      "oldPrint_one": "你上次截图是 {{count}} 分钟前。再截一张,方向才准确。",
+      "oldPrint_other": "你上次截图是 {{count}} 分钟前。再截一张,方向才准确。",
+      "exits": "在游戏中按两次 O 并截图:这样我就知道哪些撤离点是你的。",
+      "done": "这张地图的事都做完了。现在活着出去。",
+      "nothing": "你的任务在这张地图上没有标记地点。要规划搜刮路线吗?",
+      "scav": "Scav 身份几乎不计任务。要规划搜刮路线吗?"
+    },
+    "lootRoute": "搜刮路线",
+    "here": "你在这里",
+    "next": "下一步",
+    "done": "完成",
+    "skip": "跳过",
+    "showOnMap": "在地图上查看",
+    "then": "然后",
+    "exitRoute": "路线的撤离点",
+    "exitNear": "最近的撤离点",
+    "routeOn": "战局路线已开启",
+    "routeOff": "路线已关闭:显示最近的地点",
+    "routeToggle": "开启或关闭战局路线",
+    "noPrint": "本局还没有截图",
+    "printNow": "位置刚刚更新",
+    "printAge_one": "{{count}} 分钟前的位置",
+    "printAge_other": "{{count}} 分钟前的位置",
+    "doneHere": "本局已完成",
+    "undo": "撤销",
+    "showAll_one": "显示 {{count}} 个",
+    "showAll_other": "全部显示({{count}})",
+    "unknownObjective": "应用不认识的目标",
+    "elsewhere": "你正在 {{map}} 战局中,但打开的是另一张地图。",
+    "backTo": "回到 {{map}}",
+    "open": "打开助手",
+    "strip": {
+      "print": "截一张图"
+    },
+    "before": {
+      "where": "现在哪张地图最划算",
+      "goal": "你想做什么",
+      "gameTime": "游戏当前的两个时间:进入时选择其一",
+      "length": "PMC 战局时长",
+      "bosses": "这张地图的 Boss 及各自概率",
+      "mate_one": "{{name}}:此处有 {{count}} 个任务",
+      "mate_other": "{{name}}:此处有 {{count}} 个任务",
+      "quests": "你在这里的任务",
+      "openQuest": "打开这个任务",
+      "pack": "要带的东西",
+      "packHelp": "这张地图的任务需要的钥匙和物品。勾选你拥有的钥匙(会记住)和已经放进背包的物品。",
+      "packed": "一切就绪",
+      "missing_one": "还差 {{count}} 件",
+      "missing_other": "还差 {{count}} 件",
+      "pickups": "战局中要拾取",
+      "route": "规划路线",
+      "planner": "在规划器中查看",
+      "or": "或"
+    },
+    "after": {
+      "waiting": "进行中",
+      "scav": "Scav",
+      "ready": "就绪",
+      "ago_one": "{{count}} 分钟前",
+      "ago_other": "{{count}} 分钟前",
+      "quests": "本局任务",
+      "Finished": "已完成",
+      "Failed": "失败",
+      "Started": "新任务",
+      "passed": "你来过这里。完成了吗?",
+      "passedHelp": "你截过图的任务地点。标记完成后会从地图和路线中消失。",
+      "nothing": "游戏没有记录到本局的任务。",
+      "today": "今天",
+      "raids": "战局",
+      "time": "战局时间",
+      "finished": "完成的任务",
+      "next": "准备下一局"
+    },
+    "say": {
+      "metres_one": "{{count}} 米",
+      "metres_other": "{{count}} 米",
+      "here": "已到达:{{name}}。",
+      "next": "下一个:{{name}}。{{where}}。",
+      "exit": "撤离点:{{name}}。{{where}}。",
+      "hot": "小心:{{what}}。",
+      "time_one": "还剩 {{count}} 分钟。",
+      "time_other": "还剩 {{count}} 分钟。",
+      "soon_one": "快到撤离时间了。{{name}} 距离 {{count}} 分钟。",
+      "soon_other": "快到撤离时间了。{{name}} 距离 {{count}} 分钟。",
+      "soonPlain": "快到撤离时间了。",
+      "leave_one": "该撤离了!{{name}} 距离 {{count}} 分钟。",
+      "leave_other": "该撤离了!{{name}} 距离 {{count}} 分钟。",
+      "leavePlain": "该撤离了!",
+      "lastMinutes": "最后两分钟!",
+      "start_one": "{{map}} 战局,{{count}} 分钟。",
+      "start_other": "{{map}} 战局,{{count}} 分钟。",
+      "startScav": "{{map}} 的 Scav 战局。",
+      "startQuests_one": "这里有 {{count}} 个任务。",
+      "startQuests_other": "这里有 {{count}} 个任务。",
+      "startPrint": "截一张图,我来带路。"
+    },
+    "settings": {
+      "title": "战局助手",
+      "auto": "自动打开",
+      "autoHint": "战局开始和结束时,侧边面板会切换到助手。如果你关闭了面板,它会保持关闭。",
+      "strip": "地图上方的信息条",
+      "stripHint": "战局中,当面板关闭、处于其他标签或紧凑模式时:在地图上方用一行显示时间、下一个地点和撤离点。",
+      "voiceTitle": "语音",
+      "voice": "战局中说话",
+      "voiceHint": "每次截图后说出去哪里、多远、是否危险,也会提醒撤离时间。连续截两张图会全部重说一遍。使用 Windows 自带语音,无需联网,音量与声音相同。",
+      "which": "哪种语音",
+      "automatic": "自动",
+      "rate": "语速",
+      "test": "试听",
+      "testLine": "下一个:加油站。180 米,右侧。",
+      "noVoice": "这台 Windows 没有中文语音。安装方法:Windows 设置、时间和语言、语音。",
+      "noSound": "声音音量为零:语音也会静音。"
     }
   }
 }

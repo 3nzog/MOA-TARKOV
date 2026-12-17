@@ -17,6 +17,9 @@ export function useQuestSelection() {
     [],
   );
 
+  /** Points at it, also when it already is (the toggle would let go of it). */
+  const pin = useCallback((kind: 'task' | 'objective', id: string) => setPinned({ kind, id }), []);
+
   const clearHover = useCallback(() => {
     setHoveredTaskId(null);
     setHoveredObjectiveId(null);
@@ -50,6 +53,7 @@ export function useQuestSelection() {
     hoveredObjectiveId,
     setHoveredObjectiveId,
     pinned,
+    pin,
     togglePin,
     clearHover,
     pruneStaleSelections,
