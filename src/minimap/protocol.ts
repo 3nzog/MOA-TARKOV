@@ -297,9 +297,14 @@ export function fitInMonitor(
   };
 }
 
-/** Screen angle (deg, clockwise) the player faces on a north-up map of this map. */
+/**
+ * Screen angle (0-360, clockwise from up) the player faces on this map as it
+ * is drawn. The map is turned counter-clockwise by its rotation, so that much
+ * comes off: adding it instead gave the same on maps turned 180 degrees, and
+ * the opposite way on Factory (90) and The Lab (270).
+ */
 export function headingAngle(rotation: number, mapRotation: number): number {
-  return rotation + mapRotation;
+  return (((rotation - mapRotation) % 360) + 360) % 360;
 }
 
 /**

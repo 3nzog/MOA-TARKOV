@@ -48,13 +48,13 @@ function SquadmateMarker({
   member,
   pos,
   toLatLng,
-  mapRotation,
+  turn,
   now,
 }: {
   member: SquadMember;
   pos: MemberPosition;
   toLatLng: (x: number, z: number) => [number, number];
-  mapRotation: number;
+  turn: number;
   now: number;
 }) {
   const markerRef = useRef<L.Marker | null>(null);
@@ -68,8 +68,8 @@ function SquadmateMarker({
   useEffect(() => {
     const el = markerRef.current?.getElement();
     const dir = el?.querySelector<HTMLElement>(".tc-mk__dir");
-    if (dir) dir.style.transform = `rotate(${pos.payload.rotation + mapRotation}deg)`;
-  }, [pos.payload.rotation, mapRotation, icon]);
+    if (dir) dir.style.transform = `rotate(${pos.payload.rotation + turn}deg)`;
+  }, [pos.payload.rotation, turn, icon]);
 
   // Staleness fade + fresh-update pulse on the live element. A FRESH position
   // (pos.ts changed) snaps the pointer back to solid INSTANTLY — the slow ease is
@@ -147,7 +147,7 @@ export default function SquadmateLayer({ mapId, hide = null }: { mapId: string; 
             member={m}
             pos={pos}
             toLatLng={toLatLng}
-            mapRotation={headingOffset(mapId, pos.payload.x, pos.payload.z)}
+            turn={headingOffset(mapId, pos.payload.x, pos.payload.z)}
             now={now}
           />
         );
