@@ -24,7 +24,7 @@ const POIS = [poi('pmc', 'pmc'), poi('scav', 'scav', { categories: ['Bot'] })];
 const SQUAD = { inSquad: false, selfId: null, members: [], positions: {}, hiddenQuests: {} };
 
 const last: { route: RaidRoute | null } = { route: null };
-function Probe({ startedAt }: { startedAt: number }) {
+function Probe({ startedAt, x = 0 }: { startedAt: number; x?: number }) {
   const route = useRaidRoute({
     mapId: 'bigmap',
     own: null,
@@ -32,7 +32,7 @@ function Probe({ startedAt }: { startedAt: number }) {
     squad: SQUAD,
     selfName: 'Eu',
     selfColor: '#ffffff',
-    playerPos: { x: 0, y: 0, z: 0, rotation: 0, ts: startedAt + 20_000 },
+    playerPos: { x, y: 0, z: 0, rotation: 0, ts: startedAt + 20_000 },
     raid: { startedAt, endsAt: null },
     pois: POIS,
     tierOf: () => 'mine',
@@ -64,11 +64,30 @@ describe('useRaidRoute with the route off', () => {
     expect(seen()?.doneCount).toBe(0);
   });
 
+  it('the assistant still hears of it when off', () => {
+    setRoutePrefs({ on: false, goal: 'scavs' });
+    const startedAt = Date.now() - 30_000;
+    act(() => root.render(<Probe startedAt={startedAt} x={200} />));
+    act(() => root.render(<Probe startedAt={startedAt} />));
+    expect(seen()?.hotPlace?.kind).toBe('spawn');
+    expect(seen()?.selfHeat).toBeNull();
+    expect(seen()?.exits).toEqual([]);
+  });
+
   it('when on, the same raid is a hot place and the stop counts as reached', () => {
     setRoutePrefs({ on: true, goal: 'scavs' });
-    act(() => root.render(<Probe startedAt={Date.now() - 30_000} />));
+    const startedAt = Date.now() - 30_000;
+    act(() => root.render(<Probe startedAt={startedAt} x={200} />));
+    expect(seen()?.selfHeat).toBeNull();
+    act(() => root.render(<Probe startedAt={startedAt} />));
     expect(seen()?.selfHeat?.kind).toBe('spawn');
     expect(seen()?.doneCount).toBe(1);
+  });
+
+  it('where you spawned yourself is no danger', () => {
+    setRoutePrefs({ on: true, goal: 'scavs' });
+    act(() => root.render(<Probe startedAt={Date.now() - 30_000} />));
+    expect(seen()?.selfHeat).toBeNull();
   });
 
   it('turning it off silences it at once, and on again does not count the stop twice', () => {

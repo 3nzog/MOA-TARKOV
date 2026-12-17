@@ -12,6 +12,8 @@ import type { ExitTier } from '../poi/exitTier';
 import type { PlayerPos } from '../app/useGameEvents';
 import { raidMinutes } from '../map/raidDuration';
 import { canonicalMapId } from '../map/canonicalMap';
+import { climbTo } from '../map/direction';
+import { getMapDef } from '../map/mapDefs';
 import { hexForColorId } from '../../shared/squadProtocol';
 import { heatAt, heatSources, hotReason, phaseOf, HOT, type HeatKind, type HeatSource, type RaidPhase } from './heat';
 import { itemKinds, lootForMap } from './lootData';
@@ -39,6 +41,8 @@ import { rehydrate, type ComputeInput } from './compute';
 
 /** Walking up to a stop this close counts as done. */
 const REACHED_M = 20;
+/** Your own spawn is no danger: the others start elsewhere. */
+const OWN_SPAWN_M = 80;
 /** Kept out of the budget for the unknowns (fights, looting, the way back). */
 const MARGIN_S = 90;
 /** Outside a raid, a position this old is not where you are any more. */
@@ -146,6 +150,13 @@ export interface RaidRoute {
   selfHeat: SelfHeat | null;
   /** The loot data is loaded (loot goals plan once it is). */
   ready: boolean;
+  /** For the assistant, with the route on or off: */
+  /** The quest stops of this map (yours, and the party's with party on). */
+  questStops: RouteStop[];
+  /** The exits that are yours this raid. */
+  exits: RouteExit[];
+  /** The hot place you are in, like `selfHeat` but with the route off too. */
+  hotPlace: SelfHeat | null;
 }
 
 interface Options {
@@ -170,8 +181,10 @@ interface PerRaid {
   pickedAt: number;
   done: string[];
   picking: boolean;
+  /** Your first position of the raid: where you spawned, more or less. */
+  first: Point | null;
 }
-const emptyRaid = (key: string): PerRaid => ({ key, picked: null, pickedAt: 0, done: [], picking: false });
+const emptyRaid = (key: string): PerRaid => ({ key, picked: null, pickedAt: 0, done: [], picking: false, first: null });
 
 /** Extra seconds to walk via `p` on the way from a to b. */
 function detourVia(a: Point, p: Point, b: Point): number {
@@ -277,14 +290,21 @@ export function useRaidRoute(o: Options): RaidRoute {
     return fixesKey(out);
   }, [fresh, party, mapId, mates, squad.positions]);
   const mateFixes = useMemo(() => fixesFromKey(mateFixesKey), [mateFixesKey]);
-  const fixes = useMemo<Point[]>(() => (own ? [{ x: own.x, z: own.z }, ...mateFixes] : mateFixes), [own, mateFixes]);
 
   // Stops someone walked up to count as done for the rest of the raid (only
-  // with the route on: off, nothing of it runs, and its "stop done" sound stays quiet).
+  // with the route on: off, nothing of it runs, and its "stop done" sound stays
+  // quiet). Yours tells the floor too: below a room is not in it.
+  const floors = mapId ? getMapDef(mapId)?.floors : undefined;
+  const at = (f: Point, s: Point) => Math.hypot(f.x - s.x, f.z - s.z) <= REACHED_M;
   const reached = prefs.on
-    ? goalStops.filter((s) => !current.done.includes(s.id) && fixes.some((f) => Math.hypot(f.x - s.x, f.z - s.z) <= REACHED_M))
+    ? goalStops.filter((s) => !current.done.includes(s.id) && ((own && at(own, s) && !climbTo(own, s, floors)) || mateFixes.some((f) => at(f, s))))
     : [];
-  if (reached.length > 0) setPerRaid({ ...current, done: [...current.done, ...reached.map((s) => s.id)] });
+  const { first: saved } = current;
+  const raidOn = !!o.raid;
+  const first = useMemo<Point | null>(() => saved ?? (raidOn && own ? { x: own.x, z: own.z } : null), [saved, raidOn, own]);
+  if (reached.length > 0 || first !== current.first) {
+    setPerRaid({ ...current, first, done: [...current.done, ...reached.map((s) => s.id)] });
+  }
 
   // The route always leaves from where you are now (your latest screenshot).
   const { picked, pickedAt } = current;
@@ -388,14 +408,17 @@ export function useRaidRoute(o: Options): RaidRoute {
     return out.sort((p, q) => (q.stop.value ?? 0) - (p.stop.value ?? 0)).slice(0, ON_WAY_MAX);
   }, [prefs.goal, prefs.lootOnWay, plan, start, lootCtx, self]);
 
-  // Where you are, when it is hot right now (route on only: it drives the hot-zone sound).
-  const selfHeat = useMemo<SelfHeat | null>(() => {
-    if (!prefs.on || !own || !raid) return null;
-    const why = hotReason(sources, own, elapsed, raidSeconds);
-    if (!why) return null;
-    const src = sources.find((s) => s.kind === why.kind && heatAt([s], own, elapsed, raidSeconds) > 0);
+  // Where you are, when it is hot right now. The clock of this hook stands
+  // still with the route off: never earlier than the screenshot itself.
+  const hotPlace = useMemo<SelfHeat | null>(() => {
+    if (!own || !raid) return null;
+    const t = Math.max(elapsed, (own.ts - raid.startedAt) / 1000, 0);
+    const others = sources.filter((s) => !(s.kind === 'spawn' && first && Math.hypot(s.x - first.x, s.z - first.z) <= OWN_SPAWN_M));
+    const why = hotReason(others, own, t, raidSeconds);
+    if (!why || why.level < HOT) return null;
+    const src = others.find((s) => s.kind === why.kind && heatAt([s], own, t, raidSeconds) > 0);
     return { level: why.level, kind: why.kind, key: src ? `${src.kind}:${Math.round(src.x)}:${Math.round(src.z)}` : why.kind };
-  }, [prefs.on, own, raid, sources, elapsed, raidSeconds]);
+  }, [own, raid, sources, elapsed, raidSeconds, first]);
 
   const [previewPhase, setPreviewPhase] = useState<RaidPhase>(0);
   const phase: RaidPhase = raid ? phaseOf(elapsed, raidSeconds) : previewPhase;
@@ -438,7 +461,11 @@ export function useRaidRoute(o: Options): RaidRoute {
     onWay,
     preferCar: prefs.preferCar,
     setPreferCar: (on) => setRoutePrefs({ preferCar: on }),
-    selfHeat: selfHeat && selfHeat.level >= HOT ? selfHeat : null,
+    // It drives the hot-zone sound: with the route only.
+    selfHeat: prefs.on ? hotPlace : null,
     ready: !!data,
+    questStops,
+    exits,
+    hotPlace,
   };
 }

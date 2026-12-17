@@ -54,6 +54,9 @@ export function setSoundPrefs(patch: Partial<SoundPrefs>): void {
   for (const l of listeners) l();
 }
 
+/** The volume the player set, for the assistant's voice (it has its own switch). */
+export const soundVolume = (): number => current.volume;
+
 export function useSoundPrefs(): SoundPrefs {
   return useSyncExternalStore(
     (l) => {

@@ -90,6 +90,28 @@ interface Options {
   weaponKinds: WeaponKind[];
 }
 
+/** Finished rankings, so coming back to one shows it at once (the oldest goes first). */
+const finished = new Map<string, MapRank[]>();
+const KEPT = 8;
+function keep(key: string, ranks: MapRank[]): void {
+  finished.delete(key);
+  finished.set(key, ranks);
+  for (const old of finished.keys()) {
+    if (finished.size <= KEPT) break;
+    finished.delete(old);
+  }
+}
+
+/** Everyone's open objectives, as text: the same text is the same quests. */
+const questsKey = (people: Options['people']): string =>
+  people
+    .map((p) =>
+      Object.entries(p.state?.availableObjectivesByMap ?? {})
+        .map(([map, list]) => `${map}:${list.map((x) => x.objective.id).join()}`)
+        .join(';'),
+    )
+    .join('|');
+
 export function useMapRanking(o: Options): { ranks: MapRank[] | null; computing: boolean } {
   const [data, setData] = useState<RouteData | null>(null);
   useEffect(() => {
@@ -105,13 +127,23 @@ export function useMapRanking(o: Options): { ranks: MapRank[] | null; computing:
 
   const { enabled, goal, people, poisByMapId, hideoutNeeds, weaponKinds } = o;
   const runKey = useMemo(
-    () => `${goal}|${people.map((p) => p.who.id).join(',')}|${Object.keys(poisByMapId).length}|${hideoutNeeds?.size ?? 0}|${weaponKinds.join(',')}|${!!data}`,
+    () =>
+      [
+        goal,
+        people.map((p) => p.who.id).join(','),
+        Object.keys(poisByMapId).length,
+        goal === 'hideout' ? [...(hideoutNeeds ?? [])].sort().join(',') : '',
+        goal === 'weapons' ? weaponKinds.join(',') : '',
+        !!data,
+        goal === 'quests' ? questsKey(people) : '',
+      ].join('|'),
     [goal, people, poisByMapId, hideoutNeeds, weaponKinds, data],
   );
-  const [result, setResult] = useState<{ key: string; ranks: MapRank[]; done: boolean } | null>(null);
+  const [result, setResult] = useState<{ key: string; goal: RouteGoal; ranks: MapRank[]; done: boolean } | null>(null);
+  const ready = finished.get(runKey);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || finished.has(runKey)) return;
     let alive = true;
     const maps = Object.keys(SUPPORTED_MAP_NAMES).filter((id) => (poisByMapId[id] ?? []).length > 0);
     void (async () => {
@@ -172,9 +204,13 @@ export function useMapRanking(o: Options): { ranks: MapRank[] | null; computing:
           hotShare: Math.round((100 * hot) / n),
           byWho: people.map((p) => ({ who: p.who, n: (perWho.get(p.who.id) ?? 0) / n })),
         });
-        if (alive) setResult({ key: runKey, ranks: [...ranks].sort((a, b) => b.value - a.value), done: false });
+        if (alive) setResult({ key: runKey, goal, ranks: [...ranks].sort((a, b) => b.value - a.value), done: false });
       }
-      if (alive) setResult({ key: runKey, ranks: [...ranks].sort((a, b) => b.value - a.value), done: true });
+      if (!alive) return;
+      const sorted = [...ranks].sort((a, b) => b.value - a.value);
+      // Nothing to rank yet (the quests or the map data still loading) is not an answer to keep.
+      if (sorted.length > 0) keep(runKey, sorted);
+      setResult({ key: runKey, goal, ranks: sorted, done: true });
     })();
     return () => {
       alive = false;
@@ -183,6 +219,9 @@ export function useMapRanking(o: Options): { ranks: MapRank[] | null; computing:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, runKey]);
 
+  if (ready) return { ranks: ready, computing: false };
   const current = result?.key === runKey ? result : null;
-  return { ranks: current?.ranks ?? null, computing: enabled && !current?.done };
+  // A quest less: the list as it was, until the new one is there.
+  const before = result?.goal === goal && result.done ? result.ranks : null;
+  return { ranks: current?.done ? current.ranks : (before ?? current?.ranks ?? null), computing: enabled && !current?.done };
 }
