@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { MapContainer, ImageOverlay, TileLayer, useMap } from "react-leaflet";
 import { TILE_STYLES, RELIEF_DEFAULT_LAYERS, artMapUrl } from "./mapStyles";
 import { activeArt, useArtStore } from "./artCalibration";
@@ -10,6 +10,7 @@ import { Plus, Minus } from "@phosphor-icons/react";
 import "leaflet/dist/leaflet.css";
 import { canonicalMapId } from "./canonicalMap";
 import { MAPS, makeCRS, leafletBounds } from "./mapDefs";
+import { fitMap } from "./centerOn";
 import FloorVisualOverlay from "./FloorVisualOverlay";
 import { ALL_FLOORS } from "./FloorSwitcher";
 
@@ -85,6 +86,15 @@ function ResizeWatcher(): null {
       ro.disconnect();
     };
   }, [map]);
+  return null;
+}
+
+// Opens on the whole map, in the part of the window the rail leaves free
+// (MapContainer's own `bounds` would put a third of it under the panel).
+function FitOnOpen({ bounds }: { bounds: L.LatLngBoundsExpression }): null {
+  const map = useMap();
+  const first = useRef(bounds);
+  useLayoutEffect(() => fitMap(map, first.current), [map]);
   return null;
 }
 
@@ -208,6 +218,7 @@ export default function MapView({
       ) : (
         <ImageOverlay url={def.svgUrl} bounds={vectorBounds} />
       )}
+      <FitOnOpen bounds={bounds} />
       <ZoomDock />
       <ZoomDragRescue />
       <ResizeWatcher />

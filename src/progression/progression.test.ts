@@ -259,6 +259,25 @@ describe('buildRaidPrep', () => {
     expect(prep.extracts.map((e) => e.label)).toEqual(['ZB-1011']);
   });
 
+  it('asks once for a key, also when another line offers it as a choice', () => {
+    const q = {
+      q: meta({
+        neededKeys: [
+          { mapId: CUSTOMS, keys: ['room', 'trailer'] },
+          { mapId: CUSTOMS, keys: ['room'] },
+          { mapId: CUSTOMS, keys: ['gate', 'fence'] },
+        ],
+        objectives: {},
+      }),
+      other: meta({ neededKeys: [{ mapId: CUSTOMS, keys: ['room', 'trailer'] }], objectives: {} }),
+    };
+    const prep = buildRaidPrep({ mapId: CUSTOMS, tasks: [...tasks, task('other', [])], meta: q, checkedObjectives: new Set(), pois: [] });
+    expect(prep.keys).toEqual([
+      { itemIds: ['room'], taskIds: ['q', 'other'] },
+      { itemIds: ['gate', 'fence'], taskIds: ['q'] },
+    ]);
+  });
+
   it('drops objectives the player ticked off', () => {
     const prep = buildRaidPrep({ mapId: CUSTOMS, tasks, meta: m, checkedObjectives: new Set(['plant']), pois: [] });
     expect(prep.carry).toEqual([]);

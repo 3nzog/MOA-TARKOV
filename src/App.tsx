@@ -16,6 +16,7 @@ import { Toasts, IconButton, Spinner, useToasts } from './ui';
 import Spine, { type RailSection } from './shell/Spine';
 import { isPageSection } from './shell/sections';
 import RailResizer from './shell/RailResizer';
+import { useNow } from './hooks/useNow';
 import { useRelativeTime } from './hooks/useRelativeTime';
 import Onboarding, { ONBOARDED_KEY } from './onboarding/Onboarding';
 import SquadSection from './squad/SquadSection';
@@ -44,6 +45,7 @@ import { countInventory, type SeenItems } from './progression/inventoryCount';
 import { makeNames } from './planner/names';
 import { useQuestScreen } from './quests/useQuestScreen';
 import { withoutTicked } from './quests/ticked';
+import AssistantMarks from './assistant/AssistantMarks';
 import AssistantStrip from './assistant/AssistantStrip';
 import AssistantVoice from './assistant/AssistantVoice';
 import { assistantPrefs, useAssistantPrefs } from './assistant/prefs';
@@ -69,7 +71,7 @@ import { useSnapshotRefresh } from './app/useSnapshotRefresh';
 import { useScavTimer } from './scav/scavTimer';
 import ScavChip from './scav/ScavChip';
 import RaidSideAsk from './scav/RaidSideAsk';
-import { dataLabels, oncePerPoi, reqLabels, useExitReqs } from './map/extractReqs';
+import { dataLabels, exitDoubt, oncePerPoi, reqLabels, useExitReqs } from './map/extractReqs';
 import { exitBadges, exitBadgesHtml } from './map/exitBadges';
 import { bossList } from './route/describe';
 import { useHideoutAlarms, type HideoutTimer } from './hideout/timers';
@@ -130,11 +132,7 @@ import { effectiveStatus } from './state/localProgress';
  * every second, so the rest of the app does not re-render with it.
  */
 function RaidPillClock({ startedAt, endsAt }: { startedAt: number; endsAt: number | null }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
+  const now = useNow(1000);
   return <>{endsAt ? clock(endsAt - now) : `+${clock(now - startedAt)}`}</>;
 }
 
@@ -543,6 +541,17 @@ function App() {
   const { poiVisible } = pois;
   const inRaid = !!liveRaid;
   const tierOf = useCallback((p: Poi) => exitTier(p, liveRaidSide, panelExitIds, inRaid), [liveRaidSide, panelExitIds, inRaid]);
+  // What each exit asks for (paracord, flare, a code note…), from the wiki's table.
+  const exitReqsOf = useExitReqs(selectedMapId);
+  const wikiReqsOf = useCallback((p: Poi) => exitReqsOf?.([...(exitAliases[p.id] ?? []), p.label]) ?? null, [exitReqsOf, exitAliases]);
+  // The way out picked for you is one you can surely use, if there is any.
+  const exitDoubtOf = useCallback(
+    (p: Poi) => {
+      const reqs = wikiReqsOf(p);
+      return reqs ? exitDoubt(reqs, panelExitIds !== null) : undefined;
+    },
+    [wikiReqsOf, panelExitIds],
+  );
   const showOtherExits = appearance.otherExits;
   // In a raid the side decides which exits are shown, not the PMC / Scav
   // filter chips (Scav exits are off there by default, which would hide a
@@ -726,6 +735,7 @@ function App() {
     raid: minimapRaid,
     pois: pois.currentPois,
     tierOf,
+    exitDoubt: exitDoubtOf,
     hideoutNeeds: routeHideoutNeeds,
   });
   // "Which map pays off" in Planner → Raid: the route's goal, you and (party on) the squad.
@@ -864,19 +874,17 @@ function App() {
   // Everything else the map draws goes to the phone too, as a map only: no
   // location pictures, no wiki links. Sent apart from the state above, and only
   // when it changes (the party's positions already go in the state, as mates).
-  // What each exit asks for (paracord, flare, a code note…), from the wiki's table.
-  const exitReqsOf = useExitReqs(selectedMapId);
   // Both answers are worked out once per POI (the map asks on every render),
   // again when the wiki rows, the exits' names or the language change.
   const exitNeedsOf = useMemo(
     () =>
       oncePerPoi((p: Poi) => {
         if (p.category !== 'extract') return null;
-        const reqs = exitReqsOf?.([...(exitAliases[p.id] ?? []), p.label]);
+        const reqs = wikiReqsOf(p);
         // No wiki row for it (or the wiki not read yet): what the map data says.
         return (reqs ? reqLabels(reqs, t) : dataLabels(p, t)).join(' · ');
       }),
-    [exitReqsOf, exitAliases, t],
+    [wikiReqsOf, t],
   );
   const describePoi = useMemo(
     () =>
@@ -894,14 +902,8 @@ function App() {
   // The same requirements as small pictures next to each exit's name.
   const exitBadgesOf = useMemo(
     () =>
-      exitReqsOf
-        ? oncePerPoi((p: Poi) =>
-            p.category === 'extract'
-              ? exitBadgesHtml(exitBadges(exitReqsOf([...(exitAliases[p.id] ?? []), p.label])), (tag, arg) => t(`exitReq.${tag}`, { arg }))
-              : null,
-          )
-        : undefined,
-    [exitReqsOf, exitAliases, t],
+      oncePerPoi((p: Poi) => (p.category === 'extract' ? exitBadgesHtml(exitBadges(wikiReqsOf(p)), (tag, arg) => t(`exitReq.${tag}`, { arg })) : null)),
+    [wikiReqsOf, t],
   );
   const currentPois = pois.currentPois;
   const routeExitNote = useCallback(
@@ -1523,10 +1525,10 @@ function App() {
                     <FollowCamera
                       mapId={selectedMapId}
                       pos={playerPos}
-                      zoom={settings.followZoom}
+                      area={settings.followArea}
                       enabled={settings.followCenter}
                     />
-                    <FlyTo mapId={selectedMapId} target={flyTo} zoom={settings.followZoom} />
+                    <FlyTo mapId={selectedMapId} target={flyTo} area={Math.min(settings.followArea, 400)} />
                     <SquadmateLayer mapId={selectedMapId} hide={gamePcMember} />
                     <DangerZoneLayer
                       mapId={selectedMapId}
@@ -1561,6 +1563,7 @@ function App() {
                       <HeatLayer mapId={selectedMapId} sources={route.heat.sources} phase={route.heat.phase} raid={route.raidSeconds} />
                     )}
                     {route.on && <RouteLayer mapId={selectedMapId} route={route} names={routeItemNames} />}
+                    {assistant.facts && <AssistantMarks facts={assistant.facts} mapId={selectedMapId} />}
                     {drawing.drawTool === null && !(route.on && route.picking) && (
                       <MapClickPlacer mapId={selectedMapId} onAdd={pois.addCustom} />
                     )}
@@ -1639,8 +1642,8 @@ function App() {
             onRailSideChange={settings.setRailSide}
             followCenter={settings.followCenter}
             onFollowCenterChange={settings.setFollowCenter}
-            followZoom={settings.followZoom}
-            onFollowZoomChange={settings.setFollowZoom}
+            followArea={settings.followArea}
+            onFollowAreaChange={settings.setFollowArea}
             floorLock={settings.floorLock}
             onFloorLockChange={floors.changeFloorLock}
             hotkeys={hotkeys}
@@ -1664,8 +1667,8 @@ function App() {
           syncingLogs={logReplay.replaying}
           followCenter={settings.followCenter}
           onFollowCenterChange={settings.setFollowCenter}
-          followZoom={settings.followZoom}
-          onFollowZoomChange={settings.setFollowZoom}
+          followArea={settings.followArea}
+          onFollowAreaChange={settings.setFollowArea}
         />
       )}
       {phoneOpen && (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TarkovTask, TaskObjective } from '../api/types';
-import { buildStops, centroid, planRoute, routeStart, STRAIGHT, travelSeconds, type LegModel, type RouteExit, type RouteStop } from './plan';
+import { buildStops, centroid, nearestExit, planRoute, routeStart, STRAIGHT, travelSeconds, type LegModel, type RouteExit, type RouteStop } from './plan';
 
 const MAP = '56f40101d2720b2a4d8b45d6'; // Customs
 
@@ -78,6 +78,15 @@ describe('planRoute', () => {
   });
 
   it('counts the extra time of an exit with a condition', () => {
+    const coop = { ...exit('coop', 100, 0), doubt: 900 };
+    const sure = exit('sure', 600, 0);
+    const there = travelSeconds({ x: 0, z: 0 }, { x: 600, z: 0 });
+    expect(nearestExit({ x: 0, z: 0 }, [coop, sure])).toEqual({ exit: sure, s: there });
+    const ends = planRoute({ x: 0, z: 0 }, [], [coop, sure], 3600);
+    expect(ends.exit?.id).toBe('sure');
+    expect(ends.total).toBeCloseTo(there, 5);
+    // The only one there is: still the way out, with its real time.
+    expect(nearestExit({ x: 0, z: 0 }, [coop]).s).toBeCloseTo(travelSeconds({ x: 0, z: 0 }, { x: 100, z: 0 }), 5);
     const plan = planRoute({ x: 0, z: 0 }, [], [exit('paid', 100, 0, 600), exit('free', 300, 0)], 3600);
     expect(plan.exit?.id).toBe('free');
   });

@@ -7,11 +7,25 @@ import { safeSet } from '../util/safeStorage';
 const RAIL_SIDE_KEY = 'tc_rail_side';
 export type RailSide = 'left' | 'right';
 
-// Screenshot follow-cam: center the map on each fresh position (default ON)
-// at this zoom. Offered in onboarding, changeable in Settings.
+// Screenshot follow-cam: center the map on each fresh position (default ON),
+// showing this many metres around it. Offered in onboarding, changeable in Settings.
 const FOLLOW_CENTER_KEY = 'tc_follow_center';
-const FOLLOW_ZOOM_KEY = 'tc_follow_zoom';
-export const FOLLOW_ZOOM_DEFAULT = 1;
+const FOLLOW_AREA_KEY = 'tc_follow_area';
+export const FOLLOW_AREA = { min: 100, max: 1000, step: 50, default: 400 } as const;
+
+/**
+ * Until 1.3 "how near" was a zoom level (tc_follow_zoom), which meant something
+ * else on every map. One that was changed by hand becomes the metres it showed
+ * on Customs in a window 800 px tall; the old default gets the new one.
+ */
+export function followAreaFrom(area: string | null, oldZoom: string | null): number {
+  const fit = (n: number) => Math.min(FOLLOW_AREA.max, Math.max(FOLLOW_AREA.min, Math.round(n / FOLLOW_AREA.step) * FOLLOW_AREA.step));
+  const saved = Number(area);
+  if (area !== null && Number.isFinite(saved) && saved > 0) return fit(saved);
+  const zoom = Number(oldZoom);
+  if (oldZoom === null || !Number.isFinite(zoom) || zoom === 1) return FOLLOW_AREA.default;
+  return fit(800 / (0.239 * 2 ** zoom));
+}
 // When '1', the floor switcher is hidden and floor tracking is locked to AUTO.
 const FLOOR_LOCK_KEY = 'tc_floor_lock';
 
@@ -25,12 +39,9 @@ export function useSettings() {
   const [followCenter, setFollowCenter] = useState<boolean>(
     () => localStorage.getItem(FOLLOW_CENTER_KEY) !== '0',
   );
-  const [followZoom, setFollowZoom] = useState<number>(() => {
-    const raw = Number(localStorage.getItem(FOLLOW_ZOOM_KEY));
-    return Number.isFinite(raw) && localStorage.getItem(FOLLOW_ZOOM_KEY) !== null
-      ? raw
-      : FOLLOW_ZOOM_DEFAULT;
-  });
+  const [followArea, setFollowArea] = useState<number>(() =>
+    followAreaFrom(localStorage.getItem(FOLLOW_AREA_KEY), localStorage.getItem('tc_follow_zoom')),
+  );
   const [floorLock, setFloorLock] = useState<boolean>(
     () => localStorage.getItem(FLOOR_LOCK_KEY) === '1',
   );
@@ -42,8 +53,8 @@ export function useSettings() {
     safeSet(FOLLOW_CENTER_KEY, followCenter ? '1' : '0');
   }, [followCenter]);
   useEffect(() => {
-    safeSet(FOLLOW_ZOOM_KEY, String(followZoom));
-  }, [followZoom]);
+    safeSet(FOLLOW_AREA_KEY, String(followArea));
+  }, [followArea]);
   useEffect(() => {
     safeSet(FLOOR_LOCK_KEY, floorLock ? '1' : '0');
   }, [floorLock]);
@@ -53,8 +64,8 @@ export function useSettings() {
     setRailSide,
     followCenter,
     setFollowCenter,
-    followZoom,
-    setFollowZoom,
+    followArea,
+    setFollowArea,
     floorLock,
     setFloorLock,
   };

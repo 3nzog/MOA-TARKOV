@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Segmented, Modal, Button, HelpTip, SectionLabel, Toggle, Slider, Select } from '../ui';
 import { SUPPORTED_LANGS, LANG_LABELS, changeLang, type Lang } from '../i18n';
 import type { HotkeysApi } from '../app/useHotkeys';
+import { FOLLOW_AREA } from '../app/useSettings';
 import HotkeySettings from './HotkeySettings';
 import MinimapSettings from './MinimapSettings';
 import type { MinimapApi } from '../app/useMinimapWindow';
@@ -45,8 +46,9 @@ interface SettingsModalProps {
   onRailSideChange: (side: 'left' | 'right') => void;
   followCenter: boolean;
   onFollowCenterChange: (on: boolean) => void;
-  followZoom: number;
-  onFollowZoomChange: (zoom: number) => void;
+  /** Metres of the map shown around you after a screenshot. */
+  followArea: number;
+  onFollowAreaChange: (metres: number) => void;
   floorLock: boolean;
   onFloorLockChange: (locked: boolean) => void;
   hotkeys?: HotkeysApi;
@@ -67,8 +69,8 @@ export default function SettingsModal({
   onRailSideChange,
   followCenter,
   onFollowCenterChange,
-  followZoom,
-  onFollowZoomChange,
+  followArea,
+  onFollowAreaChange,
   floorLock,
   onFloorLockChange,
   hotkeys,
@@ -276,19 +278,19 @@ export default function SettingsModal({
         </div>
         <div className="settings-row">
           <div className="settings-row__text">
-            <span>{t('settings.followZoom')}</span>
-            <HelpTip>{t('settings.followZoomHint')}</HelpTip>
+            <span>{t('settings.followArea')}</span>
+            <HelpTip>{t('settings.followAreaHint')}</HelpTip>
           </div>
           <div className="settings-row__control">
             <Slider
-              label={t('settings.followZoomLabel')}
-              min={-1}
-              max={4}
-              step={0.5}
-              value={followZoom}
-              onChange={onFollowZoomChange}
+              label={t('settings.followArea')}
+              min={FOLLOW_AREA.min}
+              max={FOLLOW_AREA.max}
+              step={FOLLOW_AREA.step}
+              value={followArea}
+              onChange={onFollowAreaChange}
               disabled={!followCenter}
-              valueText={(followZoom >= 0 ? '+' : '') + followZoom.toFixed(1)}
+              valueText={t('assistant.metres', { n: followArea })}
             />
           </div>
         </div>

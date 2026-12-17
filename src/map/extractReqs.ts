@@ -5,6 +5,7 @@
 // own words kept for the details.
 import { useEffect, useMemo, useState } from 'react';
 import type { Poi } from '../poi/types';
+import { DOUBT } from '../route/exits';
 import { fetchWikiExtracts, findInWikiIndex, indexWikiExtracts, type WikiExtract } from './wikiExtracts';
 
 export type ReqTag =
@@ -123,6 +124,31 @@ export function oncePerPoi<T>(fn: (poi: Poi) => T): (poi: Poi) => T {
     }
     return hit.v;
   };
+}
+
+const DOUBT_OF: Partial<Record<ReqTag, number>> = {
+  coop: DOUBT.coop,
+  paracord: DOUBT.item,
+  redRebel: DOUBT.item,
+  flareZone: DOUBT.item,
+  greenFlare: DOUBT.item,
+  redFlare: DOUBT.item,
+  codeNote: DOUBT.item,
+  minefieldMap: DOUBT.item,
+  keyItem: DOUBT.item,
+  noArmor: DOUBT.outfit,
+  noBackpack: DOUBT.outfit,
+  notAlways: DOUBT.maybeClosed,
+  pay: DOUBT.pay,
+  other: DOUBT.pay,
+};
+
+/**
+ * How much farther an exit counts when one is chosen for you (seconds), from
+ * what it asks for. `listed`: the game's own list has it, so it is open.
+ */
+export function exitDoubt(reqs: ExitReqs, listed: boolean): number {
+  return reqs.tags.reduce((most, { tag }) => Math.max(most, tag === 'notAlways' && listed ? 0 : (DOUBT_OF[tag] ?? 0)), 0);
 }
 
 /**

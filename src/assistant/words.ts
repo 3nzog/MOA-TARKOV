@@ -30,15 +30,18 @@ function spokenPlace(a: Aim | null, t: TFunction): string {
     .join(', ');
 }
 
+/** "Next: Name. ." (nothing known about the way) → "Next: Name." */
+const tidy = (s: string): string => s.replace(/([.。])(\s*[.。])+/g, '$1').trim();
+
 /** One line for the voice. */
 export function spoken(l: Line, t: TFunction): string {
   switch (l.kind) {
     case 'here':
       return t('assistant.say.here', { name: stopTitle(l.stop, t) });
     case 'next':
-      return t('assistant.say.next', { name: stopTitle(l.step.stop, t), where: spokenPlace(l.step.aim, t) });
+      return tidy(t('assistant.say.next', { name: stopTitle(l.step.stop, t), where: spokenPlace(l.step.aim, t) }));
     case 'exit':
-      return t('assistant.say.exit', { name: l.exit.exit.label, where: spokenPlace(l.exit.aim, t) });
+      return tidy(t('assistant.say.exit', { name: l.exit.exit.label, where: spokenPlace(l.exit.aim, t) }));
     case 'hot':
       return t('assistant.say.hot', { what: t(`route.hot.${l.heat}`) });
     case 'time':

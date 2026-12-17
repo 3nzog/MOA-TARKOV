@@ -74,9 +74,6 @@
     "jumpToPosition": "Jump to my position",
     "jumpToPositionHint": "Each screenshot re-centers the map on you (and switches to the raid's map).",
     "jumpToPositionLabel": "Jump to my position on screenshot",
-    "followZoom": "Follow zoom",
-    "followZoomHint": "How close the camera sits when it jumps.",
-    "followZoomLabel": "Follow zoom level",
     "floors": "Floors",
     "automaticFloorsOnly": "Automatic floors only",
     "automaticFloorsOnlyHint": "Hides the floor control; the map always tracks your floor (AUTO).",
@@ -340,7 +337,9 @@
       "busy": "The antivirus or OneDrive was holding a file, so the previous version is still running. Update again in a moment.",
       "network": "The internet dropped during the update, so the previous version is still running. Update again.",
       "other": "The new version did not build on this PC, so the previous one is still running. Send the launcher log to whoever is helping you."
-    }
+    },
+    "followArea": "Area shown around you",
+    "followAreaHint": "How many metres of the map you see when it jumps to your position. The same on every map."
   },
   "errors": {
     "failedToLoadQuestData": "Failed to load quest data",
@@ -578,9 +577,6 @@
       "jumpToPosition": "Jump to my position",
       "jumpToPositionDesc": "Each screenshot switches to the raid's map and centers on you.",
       "jumpToPositionLabel": "Jump to my position on screenshot",
-      "followZoom": "Follow zoom",
-      "followZoomDesc": "How close the camera sits when it jumps.",
-      "followZoomLabel": "Follow zoom level",
       "hint": "Each press saves a screenshot; {{appName}} reads the position instantly. The picture stays in your Screenshots folder."
     },
     "ready": {

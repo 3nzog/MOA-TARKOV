@@ -170,6 +170,8 @@ interface Options {
   raid: { startedAt: number; endsAt: number | null } | null;
   pois: Poi[];
   tierOf: (p: Poi) => ExitTier | null;
+  /** How unsure an exit is, from what it asks for (undefined: the map data decides). */
+  exitDoubt?: (p: Poi) => number | undefined;
   /** Item ids the hideout still needs (the hideout goal). */
   hideoutNeeds?: ReadonlySet<string>;
 }
@@ -221,7 +223,7 @@ export function useRaidRoute(o: Options): RaidRoute {
     };
   }, [prefs.on, data]);
 
-  const { squad, mapId, pois, tierOf } = o;
+  const { squad, mapId, pois, tierOf, exitDoubt } = o;
   const party = prefs.party && squad.inSquad;
   // Squadmates' quests count only with party on: off, their updates change nothing here.
   const mateStates = party ? o.mateStates : NO_MATE_STATES;
@@ -326,8 +328,8 @@ export function useRaidRoute(o: Options): RaidRoute {
     let mine = extracts.filter((p) => tierOf(p) === 'mine' && (inRaid || factionOf(p) !== 'scav'));
     // In a raid with the side not known yet: a PMC's exits.
     if (mine.length === 0) mine = extracts.filter((p) => factionOf(p) !== 'scav');
-    return mine.map(exitOf);
-  }, [pois, tierOf, inRaid]);
+    return mine.map((p) => exitOf(p, exitDoubt?.(p)));
+  }, [pois, tierOf, inRaid, exitDoubt]);
 
   const { raid } = o;
   const raidSeconds = (raidMinutes(mapId) ?? 40) * 60;

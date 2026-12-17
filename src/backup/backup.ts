@@ -47,6 +47,7 @@ export const BACKUP_KEYS = [
   'tc_player_symbol_v1',
   'tc_ammo_buy_v1',
   'tc_follow_center',
+  'tc_follow_area',
   'tc_follow_zoom',
   'tc_floor_lock',
   'tc_rail_side',

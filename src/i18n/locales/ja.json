@@ -74,9 +74,6 @@
     "jumpToPosition": "自分の位置へ移動",
     "jumpToPositionHint": "スクリーンショットのたびにマップを自分中心に再表示します（レイドのマップにも切り替え）。",
     "jumpToPositionLabel": "スクリーンショット時に自分の位置へ移動",
-    "followZoom": "追従ズーム",
-    "followZoomHint": "移動時のカメラの近さ。",
-    "followZoomLabel": "追従ズームのレベル",
     "floors": "フロア",
     "automaticFloorsOnly": "自動フロアのみ",
     "automaticFloorsOnlyHint": "フロア切り替えを非表示にし、常に自分のフロアに追従します（AUTO）。",
@@ -340,7 +337,9 @@
       "busy": "ウイルス対策ソフトかOneDriveがファイルを使用中だったため、前のバージョンのままです。少し待ってから更新してください。",
       "network": "更新中にインターネットが切れたため、前のバージョンのままです。もう一度更新してください。",
       "other": "新しいバージョンはこのPCでビルドできず、前のバージョンのままです。ランチャーのログをサポートしてくれる人に送ってください。"
-    }
+    },
+    "followArea": "周囲の表示範囲",
+    "followAreaHint": "現在地へ移動したときに表示されるマップの広さ（メートル）。どのマップでも同じです。"
   },
   "errors": {
     "failedToLoadQuestData": "クエストデータの読み込みに失敗しました",
@@ -578,9 +577,6 @@
       "jumpToPosition": "自分の位置へ移動",
       "jumpToPositionDesc": "スクリーンショットごとにレイドのマップに切り替え、自分を中心に表示します。",
       "jumpToPositionLabel": "スクリーンショット時に自分の位置へ移動",
-      "followZoom": "追従ズーム",
-      "followZoomDesc": "移動時のカメラの近さ。",
-      "followZoomLabel": "追従ズームのレベル",
       "hint": "押すたびにスクリーンショットが保存され、{{appName}}が即座に位置を読み取ります。画像はスクリーンショットフォルダに残ります。"
     },
     "ready": {

@@ -74,9 +74,6 @@
     "jumpToPosition": "跳转到我的位置",
     "jumpToPositionHint": "每次截图都会将地图重新居中到你身上（并切换到该局的地图）。",
     "jumpToPositionLabel": "截图时跳转到我的位置",
-    "followZoom": "跟随缩放",
-    "followZoomHint": "跳转时镜头的远近。",
-    "followZoomLabel": "跟随缩放级别",
     "floors": "楼层",
     "automaticFloorsOnly": "仅自动楼层",
     "automaticFloorsOnlyHint": "隐藏楼层控制；地图始终跟随你所在的楼层（AUTO）。",
@@ -340,7 +337,9 @@
       "busy": "杀毒软件或 OneDrive 占用了文件，仍在运行上一个版本。请稍后再更新。",
       "network": "更新过程中网络断开，仍在运行上一个版本。请再次更新。",
       "other": "新版本在这台电脑上编译失败，仍在运行上一个版本。请把启动器日志发给帮你的人。"
-    }
+    },
+    "followArea": "你周围显示的范围",
+    "followAreaHint": "地图跳到你的位置时显示多少米的范围，所有地图都一样。"
   },
   "errors": {
     "failedToLoadQuestData": "加载任务数据失败",
@@ -578,9 +577,6 @@
       "jumpToPosition": "跳转到我的位置",
       "jumpToPositionDesc": "每次截图都会切换到该局的地图并居中到你身上。",
       "jumpToPositionLabel": "截图时跳转到我的位置",
-      "followZoom": "跟随缩放",
-      "followZoomDesc": "跳转时镜头的远近。",
-      "followZoomLabel": "跟随缩放级别",
       "hint": "每次按下都会保存一张截图；{{appName}} 会立即读取位置。截图会保留在你的截图文件夹里。"
     },
     "ready": {

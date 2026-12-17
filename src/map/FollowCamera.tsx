@@ -1,11 +1,11 @@
 // Centers the map on the player whenever a fresh screenshot-driven position
 // lands (and after the map auto-switches, since MapContainer remounts per map
 // and this effect re-runs with the latest fix). Gated by the user's
-// "follow on update" setting; zoom comes from their slider.
+// "follow on update" setting; how much of the map shows comes from their slider.
 
 import { useEffect, useRef } from "react";
 import { useMap } from "react-leaflet";
-import { centerOn } from "./centerOn";
+import { centerOn, zoomForArea } from "./centerOn";
 
 export interface LivePos {
   x: number;
@@ -23,12 +23,13 @@ const FRESH_WINDOW_MS = 20_000;
 export default function FollowCamera({
   mapId,
   pos,
-  zoom,
+  area,
   enabled,
 }: {
   mapId: string;
   pos: LivePos | null;
-  zoom: number;
+  /** Metres of the game to show around the player. */
+  area: number;
   enabled: boolean;
 }) {
   const map = useMap();
@@ -39,8 +40,8 @@ export default function FollowCamera({
     if (pos.ts === lastCenteredTsRef.current) return; // this fix already centered
     if (Date.now() - pos.ts > FRESH_WINDOW_MS) return;
     lastCenteredTsRef.current = pos.ts;
-    centerOn(map, mapId, pos, zoom);
-  }, [map, mapId, pos, zoom, enabled]);
+    centerOn(map, mapId, pos, zoomForArea(map, mapId, area));
+  }, [map, mapId, pos, area, enabled]);
 
   return null;
 }

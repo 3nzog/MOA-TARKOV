@@ -48,6 +48,7 @@ html.app-unfocused .map-card,
 html.app-unfocused .route-card,
 html.app-unfocused .price-card,
 html.app-unfocused .scav-chip,
+html.app-unfocused .as-strip,
 html.app-unfocused .raid-side-ask {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

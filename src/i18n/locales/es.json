@@ -74,9 +74,6 @@
     "jumpToPosition": "Ir a mi posición",
     "jumpToPositionHint": "Cada captura vuelve a centrar el mapa en ti (y cambia al mapa del raid).",
     "jumpToPositionLabel": "Ir a mi posición al hacer captura",
-    "followZoom": "Zoom de seguimiento",
-    "followZoomHint": "Qué tan cerca queda la cámara al saltar.",
-    "followZoomLabel": "Nivel de zoom de seguimiento",
     "floors": "Pisos",
     "automaticFloorsOnly": "Solo pisos automáticos",
     "automaticFloorsOnlyHint": "Oculta el control de pisos; el mapa siempre sigue tu piso (AUTO).",
@@ -340,7 +337,9 @@
       "busy": "El antivirus u OneDrive estaba usando un archivo, así que sigue la versión anterior. Actualiza de nuevo en un momento.",
       "network": "Se cortó internet durante la actualización, así que sigue la versión anterior. Actualiza de nuevo.",
       "other": "La nueva versión no compiló en este PC, así que sigue la anterior. Envía el registro del lanzador a quien te ayude."
-    }
+    },
+    "followArea": "Área mostrada a tu alrededor",
+    "followAreaHint": "Cuántos metros del mapa ves cuando salta a tu posición. Igual en todos los mapas."
   },
   "errors": {
     "failedToLoadQuestData": "No se pudieron cargar los datos de misiones",
@@ -578,9 +577,6 @@
       "jumpToPosition": "Ir a mi posición",
       "jumpToPositionDesc": "Cada captura cambia al mapa del raid y te centra.",
       "jumpToPositionLabel": "Ir a mi posición al hacer captura",
-      "followZoom": "Zoom de seguimiento",
-      "followZoomDesc": "Qué tan cerca queda la cámara al saltar.",
-      "followZoomLabel": "Nivel de zoom de seguimiento",
       "hint": "Cada pulsación guarda una captura; {{appName}} lee la posición al instante. La imagen se queda en tu carpeta de capturas."
     },
     "ready": {

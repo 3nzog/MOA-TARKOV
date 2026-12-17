@@ -24,7 +24,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { Modal, Button, Kbd, Spinner, Toggle, Slider, Select } from "../ui";
 import { SUPPORTED_LANGS, LANG_LABELS, changeLang, type Lang } from "../i18n";
-import type { RailSide } from "../app/useSettings";
+import { FOLLOW_AREA, type RailSide } from "../app/useSettings";
 import { folderError } from "../services/eftFolder";
 import "./onboarding.css";
 
@@ -38,8 +38,8 @@ interface OnboardingProps {
   syncingLogs: boolean;
   followCenter: boolean;
   onFollowCenterChange: (on: boolean) => void;
-  followZoom: number;
-  onFollowZoomChange: (zoom: number) => void;
+  followArea: number;
+  onFollowAreaChange: (metres: number) => void;
 }
 
 const STEPS = ["welcome", "side", "folder", "position", "ready"] as const;
@@ -79,8 +79,8 @@ export default function Onboarding({
   syncingLogs,
   followCenter,
   onFollowCenterChange,
-  followZoom,
-  onFollowZoomChange,
+  followArea,
+  onFollowAreaChange,
 }: OnboardingProps) {
   const { t, i18n } = useTranslation();
   const [step, setStep] = useState<Step>("welcome");
@@ -317,19 +317,19 @@ export default function Onboarding({
               </div>
               <div className="ob-follow-row">
                 <div className="ob-follow-text">
-                  <strong>{t('onboarding.position.followZoom')}</strong>
-                  <span>{t('onboarding.position.followZoomDesc')}</span>
+                  <strong>{t('settings.followArea')}</strong>
+                  <span>{t('settings.followAreaHint')}</span>
                 </div>
                 <div className="ob-follow-slider">
                   <Slider
-                    label={t('onboarding.position.followZoomLabel')}
-                    min={-1}
-                    max={4}
-                    step={0.5}
-                    value={followZoom}
-                    onChange={onFollowZoomChange}
+                    label={t('settings.followArea')}
+                    min={FOLLOW_AREA.min}
+                    max={FOLLOW_AREA.max}
+                    step={FOLLOW_AREA.step}
+                    value={followArea}
+                    onChange={onFollowAreaChange}
                     disabled={!followCenter}
-                    valueText={(followZoom >= 0 ? "+" : "") + followZoom.toFixed(1)}
+                    valueText={t('assistant.metres', { n: followArea })}
                   />
                 </div>
               </div>

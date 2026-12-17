@@ -1,10 +1,42 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Poi } from '../poi/types';
-import { exitReqs, exitReqsLookup, oncePerPoi } from './extractReqs';
+import { dataLabels, exitDoubt, exitReqs, exitReqsLookup, oncePerPoi } from './extractReqs';
 import { extractsFromHtml, findWikiExtract, type WikiExtract } from './wikiExtracts';
 
 const tags = (requirements: string, extra: { always?: boolean; singleUse?: boolean } = {}) =>
   exitReqs({ requirements, ...extra })?.tags.map((t) => (t.arg ? `${t.tag}:${t.arg}` : t.tag)) ?? null;
+
+describe('what the map data says an exit needs', () => {
+  const t = (key: string) => key.replace('exitReq.', '');
+  const exit = (meta: Record<string, unknown>) => ({ id: 'e', category: 'extract', mapId: 'm', position: { x: 0, y: 0, z: 0 }, label: 'E', source: 'tarkov-dev', meta }) as Poi;
+
+  it('a switch, an item, a car; nothing for an exit that asks for nothing', () => {
+    expect(dataLabels(exit({ requiresSwitch: true, switches: ['ZB-013 Power Switch', null] }), t)).toEqual(['lever: ZB-013 Power Switch']);
+    expect(dataLabels(exit({ requiresSwitch: true }), t)).toEqual(['lever']);
+    expect(dataLabels(exit({ requiresItem: true, payName: 'Paracord', payCount: 1 }), t)).toEqual(['Paracord']);
+    expect(dataLabels(exit({ requiresItem: true, payName: 'Dogtag', payCount: 3 }), t)).toEqual(['3× Dogtag']);
+    expect(dataLabels(exit({ requiresItem: true }), t)).toEqual(['keyItem']);
+    expect(dataLabels(exit({ isCar: true, requiresItem: true, payName: 'Roubles' }), t)).toEqual(['pay']);
+    expect(dataLabels(exit({}), t)).toEqual([]);
+  });
+});
+
+describe('how sure an exit is', () => {
+  const doubt = (requirements: string, always?: boolean, listed = false) => {
+    const reqs = exitReqs({ requirements, always });
+    return reqs ? exitDoubt(reqs, listed) : 0;
+  };
+  it('a friendly Scav is the hardest to count on, then what you must carry; a switch is only time', () => {
+    expect(doubt('Scav + PMC')).toBeGreaterThan(doubt('Green flare = Open'));
+    expect(doubt('Green flare = Open')).toBeGreaterThan(doubt('No backpack equipped'));
+    expect(doubt('Activate lever')).toBe(0);
+    expect(doubt('-')).toBe(0);
+  });
+  it("one that is not always open is sure once the game's own list has it", () => {
+    expect(doubt('-', false)).toBeGreaterThan(0);
+    expect(doubt('-', false, true)).toBe(0);
+  });
+});
 
 describe("what an exit asks for (the wiki's words, as tags)", () => {
   it('reads the climbing exits, the flares, the notes and the rest', () => {

@@ -76,6 +76,12 @@ export interface RouteExit extends Point {
   label: string;
   /** Extra seconds counted for exits with a condition (switch, payment, car). */
   penalty: number;
+  /**
+   * How much farther it counts when one is chosen, in seconds: it asks for
+   * something you may not have (a friendly Scav, a flare, a rope and pick) or
+   * may be closed. Never part of the time shown.
+   */
+  doubt?: number;
   note?: string;
   /** A paid car exit (Fence reputation). */
   car?: boolean;
@@ -312,10 +318,10 @@ function finish(ctx: Ctx, w: Walk): Finish {
   for (const exit of ctx.exits) {
     const e = ctx.model.leg(w.at, exit, phase);
     const time = w.time + e.s + exit.penalty;
-    const obj = w.obj + legObj(ctx, e) + exit.penalty - (ctx.preferCar && exit.car ? CAR_BONUS_S : 0);
+    const obj = w.obj + legObj(ctx, e) + exit.penalty + (exit.doubt ?? 0) - (ctx.preferCar && exit.car ? CAR_BONUS_S : 0);
     const f: Finish = { exit, leg: e.s, time, obj, hot: w.hot + e.hot };
     if (time <= ctx.budget + 1e-9 && (!best || obj < best.obj - 1e-9)) best = f;
-    if (!quickest || time < quickest.time - 1e-9) quickest = f;
+    if (!quickest || time + (exit.doubt ?? 0) < quickest.time + (quickest.exit?.doubt ?? 0) - 1e-9) quickest = f;
   }
   return best ?? quickest!;
 }
@@ -330,13 +336,18 @@ function evaluate(ctx: Ctx, order: number[]): Finish {
   return finish(ctx, w);
 }
 
-/** The exit quickest to reach from `from` (its condition's extra time counted), and the seconds. */
+/**
+ * The exit quickest to reach from `from` (its condition's extra time counted),
+ * and the seconds. One you may not be able to use only when nothing sure is near.
+ */
 export function nearestExit(from: Point, exits: RouteExit[]): { exit: RouteExit | null; s: number } {
   let exit: RouteExit | null = null;
-  let s = exits.length ? Infinity : 0;
+  let s = 0;
+  let best = Infinity;
   for (const e of exits) {
     const v = travelSeconds(from, e) + e.penalty;
-    if (v < s) {
+    if (v + (e.doubt ?? 0) < best) {
+      best = v + (e.doubt ?? 0);
       s = v;
       exit = e;
     }

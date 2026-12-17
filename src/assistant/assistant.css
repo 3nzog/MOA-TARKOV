@@ -348,3 +348,17 @@
   .as-advice, .as-now, .as-ask li, .as-strip { animation: none; }
   .as-heading svg, .as-rank__bar { transition: none; }
 }
+
+/* ------------------------------------------------- The targets on the map -- */
+.as-mark { pointer-events: none; }
+.as-mark i {
+  position: absolute;
+  inset: 2px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: as-mark-in var(--dur-slow) var(--ease-out);
+}
+.as-mark--exit i { border-color: var(--success); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 12px color-mix(in srgb, var(--success) 55%, transparent); }
+@keyframes as-mark-in { from { transform: scale(2.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .as-mark i { animation: none; } }
