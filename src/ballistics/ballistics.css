@@ -94,11 +94,12 @@
 .bl-class-h { text-align: center !important; width: 30px; }
 .bl-table td { height: var(--h-row); padding: 0 12px; border-bottom: 1px solid var(--border); }
 .bl-table tr:last-child td { border-bottom: 0; }
-.bl-table tbody tr:hover td { background: var(--hover); }
-.bl-table tr.is-hover td { background: var(--selected); }
+/* On the row, not its cells: dimmed cells would dim their part of it too. */
+.bl-table tbody tr:hover { background: var(--hover); }
+.bl-table tr.is-hover { background: var(--selected); }
 .bl-table tr.is-hover td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 .bl-table tr.is-seen td:first-child { box-shadow: inset 2px 0 0 var(--info); }
-.bl-name { display: flex; align-items: center; gap: var(--sp-2); min-width: 220px; }
+.bl-name > div { display: flex; align-items: center; gap: var(--sp-2); min-width: 220px; }
 .bl-name .gs-img { width: 28px; height: 28px; }
 .bl-num { text-align: right; white-space: nowrap; }
 .bl-pen { font-weight: 600; color: var(--text); }
@@ -240,7 +241,7 @@
 .bl-buy__icon { flex: none; }
 .bl-buy.is-can .bl-buy__icon { color: var(--success); }
 .bl-buy.is-cannot .bl-buy__icon { color: var(--danger); }
-.bl-buy.is-cannot small { color: var(--danger); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.bl-buy.is-cannot small { color: var(--danger); max-width: 220px; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
 .bl-buy__shot { opacity: 0.7; }
 .bl-table tr.is-cannot td:not(.bl-buy) { opacity: 0.5; }
 .bl-table tr.bl-divider td {

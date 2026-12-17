@@ -6,6 +6,7 @@ import { useLatest } from '../hooks/useLatest';
 // (RegisterHotKey swallows them), so it is deliberately not offered.
 
 export type HotkeyAction =
+  | 'palette'
   | 'assistant'
   | 'quests'
   | 'intel'
@@ -18,6 +19,7 @@ export type HotkeyAction =
   | 'grid';
 
 export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
+  'palette',
   'assistant',
   'quests',
   'intel',
@@ -33,6 +35,7 @@ export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
 export type HotkeyMap = Record<HotkeyAction, string | null>;
 
 export const DEFAULT_HOTKEYS: HotkeyMap = {
+  palette: 'Ctrl+K',
   assistant: 'Alt+A',
   quests: 'Alt+1',
   intel: 'Alt+2',
@@ -116,11 +119,13 @@ export function useHotkeys(handlers: Record<HotkeyAction, () => void>) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (capturingRef.current || e.repeat || isTypingTarget(e.target)) return;
+      if (capturingRef.current || e.repeat) return;
       const combo = comboFromEvent(e);
       if (!combo) return;
       const action = HOTKEY_ACTIONS.find((a) => mapRef.current[a] === combo);
       if (!action) return;
+      // Typing is typing; only the search opens (and closes) from inside a field too.
+      if (isTypingTarget(e.target) && !(action === 'palette' && (e.ctrlKey || e.altKey || e.metaKey))) return;
       e.preventDefault();
       handlersRef.current[action]();
     };

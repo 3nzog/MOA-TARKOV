@@ -25,11 +25,13 @@ export interface TitleBarUpdate {
 interface Props {
   onOpenLink?: () => void;
   update?: TitleBarUpdate | null;
+  /** In the middle: the search. */
+  center?: ReactNode;
   /** Shown before the link chip (the wipe countdown). */
   children?: ReactNode;
 }
 
-export default function TitleBar({ onOpenLink, update, children }: Props) {
+export default function TitleBar({ onOpenLink, update, center, children }: Props) {
   const { t } = useTranslation();
   const [win, setWin] = useState<Win | null>(null);
   const [maximized, setMaximized] = useState(false);
@@ -62,6 +64,12 @@ export default function TitleBar({ onOpenLink, update, children }: Props) {
         Tarkov MoA
       </span>
       <div className="titlebar__spacer" data-tauri-drag-region />
+      {center && (
+        <>
+          {center}
+          <div className="titlebar__spacer" data-tauri-drag-region />
+        </>
+      )}
       {children}
       <LinkChip onOpen={onOpenLink} />
       {update && (

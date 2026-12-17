@@ -17,7 +17,7 @@ import {
   Warning,
   X,
 } from '@phosphor-icons/react';
-import { Button, HelpTip, IconButton, Input, Segmented, Select, Spinner, Toggle } from '../ui';
+import { Button, dialogOpen, HelpTip, IconButton, Input, Segmented, Select, Spinner, Toggle } from '../ui';
 import {
   itemIcon,
   itemImage,
@@ -140,7 +140,7 @@ export default function GunsmithBench({ onClose, playerLevel, taskDone }: Props)
   }, [i18n.language]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !dialogOpen() && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);

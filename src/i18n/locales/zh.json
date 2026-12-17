@@ -114,7 +114,8 @@
       "follow": "截图时跟随位置",
       "grid": "参考网格",
       "minimap": "小地图悬浮窗",
-      "assistant": "战局助手"
+      "assistant": "战局助手",
+      "palette": "快速搜索"
     },
     "minimap": "小地图悬浮窗",
     "minimapHint": "在独立窗口中显示的小地图,置于游戏上方的空闲角落(默认右上角),以你为中心并随视角旋转。游戏需使用无边框模式 — 独占全屏之上无法显示任何内容。",
@@ -1751,6 +1752,69 @@
       "testLine": "下一个:加油站。180 米,右侧。",
       "noVoice": "这台 Windows 没有中文语音。安装方法:Windows 设置、时间和语言、语音。",
       "noSound": "声音音量为零:语音也会静音。"
+    }
+  },
+  "palette": {
+    "title": "快速搜索",
+    "button": "搜索",
+    "placeholder": "物品、子弹、任务、撤离点、Boss、地图…",
+    "loading": "正在加载物品和价格…",
+    "none": "没有找到“{{query}}”。",
+    "keys": {
+      "choose": "选择",
+      "open": "打开"
+    },
+    "kind": {
+      "recent": "最近",
+      "action": "操作",
+      "map": "地图",
+      "quest": "任务",
+      "exit": "撤离点",
+      "boss": "Boss",
+      "ammo": "子弹",
+      "item": "物品"
+    },
+    "tips": {
+      "title": "可以搜索的内容",
+      "item": "物品：价格、谁收购、还有什么用",
+      "key": "钥匙：能开的门在地图上的位置",
+      "ammo": "子弹：穿深、伤害、能打穿几级甲",
+      "quest": "任务：还差什么、在哪里",
+      "exit": "撤离点：位置和要求",
+      "boss": "Boss：出现在哪些地图、概率多少",
+      "english": "也可以用英文名搜索。"
+    },
+    "showOn": "在{{map}}上显示",
+    "showOnMap": "在地图上显示",
+    "openMap": "打开地图",
+    "inPlanner": "在规划器中打开",
+    "inBallistics": "在弹道页打开",
+    "size": "{{w}}×{{h}} 格",
+    "sellFlea": "最佳出售：跳蚤市场 24 小时均价",
+    "sellTrader": "最佳出售：{{trader}}",
+    "sellTo": "卖给 {{trader}}",
+    "buyFrom": "从 {{trader}} 购买",
+    "perSlot": "每格",
+    "pricesOf": "{{date}} 的价格",
+    "opens_one": "可开 {{count}} 把锁",
+    "opens_other": "可开 {{count}} 把锁",
+    "needs": "还能用于",
+    "noNeeds": "没有任务、藏身处升级或制作需要它。",
+    "missing": "还差：",
+    "asks": "撤离要求",
+    "asksNothing": "没有要求，到达即可。",
+    "bossChance": "各地图出现概率",
+    "bossHint": "点击地图查看最可能的位置。",
+    "raidLength": "战局 {{min}} 分钟",
+    "objectivesHere_one": "这里有你的 {{count}} 个目标。",
+    "objectivesHere_other": "这里有你的 {{count}} 个目标。",
+    "action": {
+      "intel": "地图情报",
+      "route": "战局路线",
+      "minimap": "游戏上方小地图：开 / 关",
+      "follow": "跟随我的位置：开 / 关",
+      "grid": "参考网格：开 / 关",
+      "compact": "紧凑模式：开 / 关"
     }
   }
 }

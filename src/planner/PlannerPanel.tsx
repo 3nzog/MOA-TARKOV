@@ -1,6 +1,6 @@
 // The planner: progression and raid prep in one rail section. Tabs share one
 // context object; each tab is a pure view over it.
-import { useMemo, useState, type ComponentProps, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useMemo, type ComponentProps, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TarkovTask } from '../api/types';
 import type { ProgressionLoad } from '../app/useProgression';
@@ -24,6 +24,9 @@ import type { ScannedItems } from './scanned';
 import './planner.css';
 
 export type PlannerTab = 'summary' | 'quests' | 'items' | 'hideout' | 'raid' | 'market';
+
+/** What a tab should open on: a quest (Quests) or an item (Market → Prices). */
+export type PlannerFocus = { kind: 'quest' | 'item'; id: string };
 
 export interface PlannerCtx {
   data: ProgressionData;
@@ -67,13 +70,15 @@ interface Props {
   panelExits: string[] | null;
   tab: PlannerTab;
   onTab: (tab: PlannerTab) => void;
+  /** Set from outside (the search) or by a link to a quest; cleared once shown. */
+  focus: PlannerFocus | null;
+  onFocus: (focus: PlannerFocus | null) => void;
 }
 
 export default function PlannerPanel(props: Props) {
   const { t, i18n } = useTranslation();
-  const { load, tasks, tab, onTab } = props;
-  // A quest to open on the quests tab (from a suggestion or a raid-prep link).
-  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
+  const { load, tasks, tab, onTab, focus, onFocus } = props;
+  const onFocusHandled = useCallback(() => onFocus(null), [onFocus]);
   const data = load.state === 'ready' ? load.data : null;
   const names = useMemo(() => makeNames(data, tasks, t('planner.unknown')), [data, tasks, t]);
 
@@ -103,7 +108,7 @@ export default function PlannerPanel(props: Props) {
   };
 
   const openQuest = (id: string) => {
-    setFocusTaskId(id);
+    onFocus({ kind: 'quest', id });
     onTab('quests');
   };
 
@@ -129,7 +134,7 @@ export default function PlannerPanel(props: Props) {
           <SummaryTab ctx={ctx} history={props.history} onClearHistory={props.onClearHistory} turn={props.turn} onOpenQuest={openQuest} />
         )}
         {tab === 'quests' && (
-          <QuestBoard ctx={ctx} selectedMapId={props.selectedMapId} focusTaskId={focusTaskId} onFocusHandled={() => setFocusTaskId(null)} />
+          <QuestBoard ctx={ctx} selectedMapId={props.selectedMapId} focusTaskId={focus?.kind === 'quest' ? focus.id : null} onFocusHandled={onFocusHandled} />
         )}
         {tab === 'items' && <NeedsTab ctx={ctx} onOpenQuest={openQuest} />}
         {tab === 'hideout' && <HideoutTab ctx={ctx} />}
@@ -152,7 +157,15 @@ export default function PlannerPanel(props: Props) {
             routeObjectives={props.routeObjectives}
           />
         )}
-        {tab === 'market' && <MarketTab ctx={ctx} scanned={props.scanned} onClearScan={props.onClearScan} />}
+        {tab === 'market' && (
+          <MarketTab
+            ctx={ctx}
+            scanned={props.scanned}
+            onClearScan={props.onClearScan}
+            focusItemId={focus?.kind === 'item' ? focus.id : null}
+            onFocusHandled={onFocusHandled}
+          />
+        )}
       </div>
       <p className="planner-source">
         {t(data.source === 'remote' ? 'planner.sourceRemote' : 'planner.sourceBundled', {

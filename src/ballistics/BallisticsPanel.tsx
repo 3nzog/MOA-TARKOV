@@ -6,11 +6,11 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Camera, CheckCircle, Crown, CurrencyCircleDollar, LockSimple, MagnifyingGlass, Trash, X } from '@phosphor-icons/react';
-import { Button, HelpTip, IconButton, Input, Segmented, Spinner, Toggle } from '../ui';
+import { Button, dialogOpen, HelpTip, IconButton, Input, Segmented, Spinner, Toggle } from '../ui';
 import { loadLocale, loadPrices, type Price } from '../prices/usePriceScan';
 import { itemIcon } from '../gunsmith/data';
 import { useTraderLevels } from '../gunsmith/availability';
-import { ammoFor, bestValue, caliberLabel, classEffect, loadAmmoData, rankOwned, roundPrice, search, type ValuePick, type AmmoData, type AmmoStats, type Names, type SearchHit } from './data';
+import { ammoFor, bestValue, caliberLabel, classEffect, EFFECT_TINTS, loadAmmoData, rankOwned, roundPrice, search, type ValuePick, type AmmoData, type AmmoStats, type Names, type SearchHit } from './data';
 import { accessFrom, buyable, screenStatus, useScreenBuyStatus, type Buyable } from './buyable';
 import '../gunsmith/gunsmith.css';
 import './ballistics.css';
@@ -18,15 +18,6 @@ import './ballistics.css';
 type SortKey = 'name' | 'd' | 'p' | 'a' | 'f' | 'v' | 'price';
 
 const CLASSES = [1, 2, 3, 4, 5, 6] as const;
-// How well a cartridge goes through each class (0 = barely, 4 = easily): a calm
-// tint behind the number, never a traffic-light fill (ballistics.css).
-const EFFECT_TINTS = [
-  'transparent',
-  'color-mix(in srgb, var(--danger) 20%, transparent)',
-  'color-mix(in srgb, var(--warn) 20%, transparent)',
-  'color-mix(in srgb, var(--success) 18%, transparent)',
-  'color-mix(in srgb, var(--success) 30%, transparent)',
-];
 
 const totalDamage = (a: AmmoStats) => (a.d ?? 0) * (a.n ?? 1);
 
@@ -34,6 +25,9 @@ export interface BallisticsPanelProps {
   onClose: () => void;
   /** Cartridges read from the last screenshot (flea market ammo list). */
   fromScreen?: string[] | null;
+  /** One cartridge to open on (picked in the search): its caliber, the round lit. */
+  focusId?: string | null;
+  onFocusHandled?: () => void;
   /** Forgets the cartridges read from screenshots. */
   onClearScreen?: () => void;
   /** Your level (null: not set), for the loyalty levels and the flea it opens. */
@@ -45,7 +39,7 @@ export interface BallisticsPanelProps {
 
 type BuyFilter = 'all' | 'can' | 'cannot';
 
-export default function BallisticsPanel({ onClose, fromScreen, onClearScreen, playerLevel = null, taskDone, taskName }: BallisticsPanelProps) {
+export default function BallisticsPanel({ onClose, fromScreen, focusId, onFocusHandled, onClearScreen, playerLevel = null, taskDone, taskName }: BallisticsPanelProps) {
   const { t, i18n } = useTranslation();
   const [data, setData] = useState<AmmoData | null>(null);
   const [names, setNames] = useState<Names | null>(null);
@@ -81,7 +75,7 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen, pl
   }, [i18n.language]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !dialogOpen() && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -98,6 +92,21 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen, pl
     const cal = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
     if (cal) setPick({ kind: 'caliber', id: cal, label: caliberLabel(cal, data, names) });
   }, [data, names, fromScreen]);
+
+  useEffect(() => {
+    if (!focusId || !data || !names) return;
+    if (data.ammo[focusId]) {
+      setPick({ kind: 'ammo', id: focusId, label: names[focusId]?.[0] ?? focusId });
+      setBuyFilter('all');
+      setHideTracers(false);
+      setHover(focusId);
+    }
+    onFocusHandled?.();
+  }, [focusId, data, names, onFocusHandled]);
+  const lit = pick?.kind === 'ammo' ? pick.id : null;
+  useEffect(() => {
+    if (lit) document.getElementById(`bl-${lit}`)?.scrollIntoView({ block: 'center' });
+  }, [lit]);
 
   const hits = useMemo(() => (data && names ? search(query, data, names) : []), [query, data, names]);
 
@@ -402,11 +411,13 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen, pl
                       </tr>
                     )}
                     <tr
+                      id={`bl-${id}`}
                       className={`${hover === id ? 'is-hover' : ''}${seen.has(id) ? ' is-seen' : ''}${locked ? ' is-cannot' : ''}`}
                       onMouseEnter={() => setHover(id)}
                       onMouseLeave={() => setHover(null)}
                     >
                       <td className="bl-name">
+                        <div>
                         <img className="gs-img" src={itemIcon(id)} alt="" loading="lazy" />
                         <span>
                           {name(id)}
@@ -418,6 +429,7 @@ export default function BallisticsPanel({ onClose, fromScreen, onClearScreen, pl
                             </span>
                           )}
                         </span>
+                        </div>
                       </td>
                       <td className="bl-num">{a.n ? `${a.d ?? 0}×${a.n}` : (a.d ?? '—')}</td>
                       <td className="bl-num bl-pen">{a.p ?? 0}</td>

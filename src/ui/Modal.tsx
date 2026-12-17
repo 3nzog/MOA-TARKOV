@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from '@phosphor-icons/react';
 import { useTranslation } from 'react-i18next';
 import IconButton from './IconButton';
+import { useDialogFocus } from './useDialogFocus';
 
 export interface ModalProps {
   /** Modal title (sentence case). Omit for a chromeless body. */
@@ -16,16 +17,10 @@ export interface ModalProps {
   dismissable?: boolean;
 }
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 /**
  * Centered dialog. Esc + backdrop close (unless dismissable={false}).
  *
- * Focus moves in once, on open, and only when nothing inside already has it
- * (an autoFocus field keeps it); Tab stays inside; closing gives the focus
- * back to what had it before. The parent re-renders often (party, position,
- * timers) and passes a new onClose each time: that must never steal the focus
- * from a field being typed in.
+ * Its focus (useDialogFocus): in on open, Tab stays inside, back on close.
  */
 export default function Modal({
   title,
@@ -38,42 +33,7 @@ export default function Modal({
   const { t } = useTranslation();
   const cardRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const closeRef = useRef(onClose);
-  const dismissRef = useRef(dismissable);
-  useEffect(() => {
-    closeRef.current = onClose;
-    dismissRef.current = dismissable;
-  }, [onClose, dismissable]);
-
-  // Once per open: focus in, keys, focus back on close.
-  useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const card = cardRef.current;
-    if (card && !card.contains(document.activeElement)) card.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && dismissRef.current) {
-        closeRef.current();
-        return;
-      }
-      if (e.key !== 'Tab' || !card) return;
-      const items = [...card.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && (document.activeElement === first || document.activeElement === card)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      if (opener?.isConnected) opener.focus();
-    };
-  }, []);
+  useDialogFocus(cardRef, onClose, dismissable);
 
   return createPortal(
     <div

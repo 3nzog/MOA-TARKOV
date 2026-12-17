@@ -1,7 +1,7 @@
 // Crafts with estimated profit, and a price lookup. Every figure comes from the
 // prices snapshot (pricesAt) and is labelled an estimate: flea prices move by
 // the minute and flea fees / trader loyalty are not modelled.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ScannedItems } from './scanned';
 import { useTranslation } from 'react-i18next';
 import { MagnifyingGlass } from '@phosphor-icons/react';
@@ -17,11 +17,16 @@ export default function MarketTab({
   ctx,
   scanned,
   onClearScan,
+  focusItemId,
+  onFocusHandled,
 }: {
   ctx: PlannerCtx;
   /** Items from the last screenshot taken while this tab was open. */
   scanned?: ScannedItems | null;
   onClearScan?: () => void;
+  /** An item to look up, picked elsewhere (the search). */
+  focusItemId?: string | null;
+  onFocusHandled?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [mode, setMode] = useState<'crafts' | 'prices' | 'times'>(scanned ? 'prices' : 'crafts');
@@ -31,7 +36,15 @@ export default function MarketTab({
     setSeenScan(scanned);
     if (scanned) setMode('prices');
   }
-  const { data } = ctx;
+  const { data, names } = ctx;
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    if (!focusItemId) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMode('prices');
+    setQuery(names.item(focusItemId));
+    onFocusHandled?.();
+  }, [focusItemId, names, onFocusHandled]);
   const dateFmt = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   // Read once per mount: "how old are these prices" does not need to tick.
   const [openedAt] = useState(() => Date.now());
@@ -67,7 +80,7 @@ export default function MarketTab({
       ) : mode === 'times' ? (
         <BestTimes ctx={ctx} />
       ) : (
-        <Prices ctx={ctx} scanned={scanned ?? null} onClearScan={onClearScan} />
+        <Prices ctx={ctx} scanned={scanned ?? null} onClearScan={onClearScan} query={query} onQuery={setQuery} />
       )}
     </div>
   );
@@ -156,10 +169,21 @@ function Crafts({ ctx }: { ctx: PlannerCtx }) {
   );
 }
 
-function Prices({ ctx, scanned, onClearScan }: { ctx: PlannerCtx; scanned: ScannedItems | null; onClearScan?: () => void }) {
+function Prices({
+  ctx,
+  scanned,
+  onClearScan,
+  query,
+  onQuery,
+}: {
+  ctx: PlannerCtx;
+  scanned: ScannedItems | null;
+  onClearScan?: () => void;
+  query: string;
+  onQuery: (query: string) => void;
+}) {
   const { t } = useTranslation();
   const { data } = ctx;
-  const [query, setQuery] = useState('');
   // Items from the screenshot, most valuable first; a shared name lists every candidate.
   const fromShot = useMemo(() => {
     if (!scanned) return [];
@@ -194,7 +218,7 @@ function Prices({ ctx, scanned, onClearScan }: { ctx: PlannerCtx; scanned: Scann
         icon={<MagnifyingGlass />}
         placeholder={t('planner.market.searchItem')}
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => onQuery(e.target.value)}
         autoFocus
       />
       {query.trim().length < 2 && fromShot.length > 0 ? (

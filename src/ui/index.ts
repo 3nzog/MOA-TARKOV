@@ -10,6 +10,7 @@ export { default as Toggle, type ToggleProps } from './Toggle';
 export { default as Tabs, type TabsProps, type TabItem } from './Tabs';
 export { default as Segmented, type SegmentedProps, type SegmentedOption } from './Segmented';
 export { default as Modal, type ModalProps } from './Modal';
+export { dialogOpen, useDialogFocus } from './useDialogFocus';
 export { default as Toasts, type ToastsProps } from './Toasts';
 export { useToasts, type Notify, type ToastItem, type ToastOptions, type ToastVariant } from './useToasts';
 export { default as Tooltip, type TooltipProps } from './Tooltip';

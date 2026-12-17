@@ -2,7 +2,10 @@
 // (data/snapshot/ammo.json, from tarkov.dev; names and prices from the other
 // snapshot files). Pure helpers here; the panel is BallisticsPanel.tsx.
 import { snapshotFile, snapshotLoader } from '../api/snapshotFiles';
+import { norm } from '../util/norm';
 import type { BuyData } from './buyable';
+
+export { norm };
 
 export interface AmmoStats {
   /** Caliber id ("Caliber556x45NATO"). */
@@ -47,6 +50,15 @@ export function classEffect(pen: number | undefined, armorClass: number): 0 | 1 
   return 0;
 }
 
+/** classEffect as a calm tint behind its number (never a traffic-light fill). */
+export const EFFECT_TINTS = [
+  'transparent',
+  'color-mix(in srgb, var(--danger) 20%, transparent)',
+  'color-mix(in srgb, var(--warn) 20%, transparent)',
+  'color-mix(in srgb, var(--success) 18%, transparent)',
+  'color-mix(in srgb, var(--success) 30%, transparent)',
+] as const;
+
 /** "5.56x45mm M855" → "5.56x45mm": a readable caliber from its cartridges' names. */
 export function caliberLabel(caliber: string, data: AmmoData, names: Names): string {
   const counts = new Map<string, number>();
@@ -58,16 +70,6 @@ export function caliberLabel(caliber: string, data: AmmoData, names: Names): str
   }
   const best = [...counts.entries()].sort((x, y) => y[1] - x[1])[0]?.[0];
   return best ?? caliber.replace(/^Caliber/, '');
-}
-
-/** Lower-case, no accents, only letters/digits/dots/x (so "5.56x45" survives). */
-export function norm(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}.]+/gu, ' ')
-    .trim();
 }
 
 export interface SearchHit {

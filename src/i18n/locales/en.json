@@ -114,7 +114,8 @@
       "follow": "Follow position on screenshot",
       "grid": "Reference grid",
       "minimap": "Minimap overlay",
-      "assistant": "Raid assistant"
+      "assistant": "Raid assistant",
+      "palette": "Quick search"
     },
     "minimap": "Minimap overlay",
     "minimapHint": "A small map in its own window, kept above the game in a corner that stays clear (top-right by default), centered on you and turned to where you look. Your game must run in Borderless mode — nothing can be shown over exclusive fullscreen.",
@@ -1751,6 +1752,69 @@
       "testLine": "Next: gas station. 180 metres, to the right.",
       "noVoice": "This Windows has no voice in English. To install one: Windows Settings, Time & language, Speech.",
       "noSound": "The sound volume is at zero: the voice is silent too."
+    }
+  },
+  "palette": {
+    "title": "Quick search",
+    "button": "Search",
+    "placeholder": "Item, ammo, quest, exit, boss, map…",
+    "loading": "Loading items and prices…",
+    "none": "Nothing found for “{{query}}”.",
+    "keys": {
+      "choose": "choose",
+      "open": "open"
+    },
+    "kind": {
+      "recent": "Recent",
+      "action": "Actions",
+      "map": "Maps",
+      "quest": "Quests",
+      "exit": "Exits",
+      "boss": "Bosses",
+      "ammo": "Ammo",
+      "item": "Items"
+    },
+    "tips": {
+      "title": "What you can look for",
+      "item": "An item: its price, who buys it and what still needs it",
+      "key": "A key: the door it opens, on the map",
+      "ammo": "A round: penetration, damage and what armor it goes through",
+      "quest": "A quest: what is left and where",
+      "exit": "An exit: where it is and what it asks for",
+      "boss": "A boss: which maps and how likely",
+      "english": "English names always work too."
+    },
+    "showOn": "Show on {{map}}",
+    "showOnMap": "Show on the map",
+    "openMap": "Open the map",
+    "inPlanner": "Open in the planner",
+    "inBallistics": "Open in ballistics",
+    "size": "{{w}}×{{h}} slots",
+    "sellFlea": "Best sale: flea, 24h average",
+    "sellTrader": "Best sale: {{trader}}",
+    "sellTo": "Sell to {{trader}}",
+    "buyFrom": "Buy from {{trader}}",
+    "perSlot": "Per slot",
+    "pricesOf": "Prices of {{date}}",
+    "opens_one": "Opens {{count}} lock",
+    "opens_other": "Opens {{count}} locks",
+    "needs": "Still needed for",
+    "noNeeds": "No quest, hideout upgrade or craft asks for it.",
+    "missing": "Missing:",
+    "asks": "What it asks for",
+    "asksNothing": "Nothing: just get there.",
+    "bossChance": "Chance per map",
+    "bossHint": "Click a map to see its most likely spot.",
+    "raidLength": "{{min}} min raid",
+    "objectivesHere_one": "{{count}} objective of yours here.",
+    "objectivesHere_other": "{{count}} objectives of yours here.",
+    "action": {
+      "intel": "Map intel",
+      "route": "Raid route",
+      "minimap": "Minimap over the game: on / off",
+      "follow": "Follow my position: on / off",
+      "grid": "Reference grid: on / off",
+      "compact": "Compact mode: on / off"
     }
   }
 }

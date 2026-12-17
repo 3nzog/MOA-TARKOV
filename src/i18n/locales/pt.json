@@ -114,7 +114,8 @@
       "follow": "Seguir posição ao tirar screenshot",
       "grid": "Grade de referência",
       "minimap": "Minimapa sobreposto",
-      "assistant": "Assistente da raid"
+      "assistant": "Assistente da raid",
+      "palette": "Busca rápida"
     },
     "minimap": "Minimapa sobreposto",
     "minimapHint": "Um mapa pequeno em janela própria, acima do jogo num canto livre (canto superior direito por padrão), centrado em você e girando para onde você olha. O jogo precisa estar em modo Sem bordas (Borderless) — nada aparece sobre tela cheia exclusiva.",
@@ -1751,6 +1752,69 @@
       "testLine": "Próximo: posto de gasolina. 180 metros, à direita.",
       "noVoice": "Este Windows não tem voz em português. Para instalar: Configurações do Windows, Hora e idioma, Fala.",
       "noSound": "O volume dos sons está em zero: a voz também fica muda."
+    }
+  },
+  "palette": {
+    "title": "Busca rápida",
+    "button": "Buscar",
+    "placeholder": "Item, bala, missão, extração, chefe, mapa…",
+    "loading": "Carregando itens e preços…",
+    "none": "Nada encontrado para “{{query}}”.",
+    "keys": {
+      "choose": "escolher",
+      "open": "abrir"
+    },
+    "kind": {
+      "recent": "Recentes",
+      "action": "Ações",
+      "map": "Mapas",
+      "quest": "Missões",
+      "exit": "Extrações",
+      "boss": "Chefes",
+      "ammo": "Balas",
+      "item": "Itens"
+    },
+    "tips": {
+      "title": "O que dá pra procurar",
+      "item": "Um item: preço, quem compra e pra que ainda serve",
+      "key": "Uma chave: a porta que ela abre, no mapa",
+      "ammo": "Uma bala: penetração, dano e que colete ela fura",
+      "quest": "Uma missão: o que falta e onde fica",
+      "exit": "Uma extração: onde fica e o que ela pede",
+      "boss": "Um chefe: em que mapas e com que chance",
+      "english": "Os nomes em inglês também funcionam."
+    },
+    "showOn": "Mostrar em {{map}}",
+    "showOnMap": "Mostrar no mapa",
+    "openMap": "Abrir o mapa",
+    "inPlanner": "Abrir no planejador",
+    "inBallistics": "Abrir na balística",
+    "size": "{{w}}×{{h}} slots",
+    "sellFlea": "Melhor venda: flea, média de 24h",
+    "sellTrader": "Melhor venda: {{trader}}",
+    "sellTo": "Vender para {{trader}}",
+    "buyFrom": "Comprar de {{trader}}",
+    "perSlot": "Por slot",
+    "pricesOf": "Preços de {{date}}",
+    "opens_one": "Abre {{count}} fechadura",
+    "opens_other": "Abre {{count}} fechaduras",
+    "needs": "Ainda serve para",
+    "noNeeds": "Nenhuma missão, melhoria do hideout ou receita pede.",
+    "missing": "Falta:",
+    "asks": "O que ela pede",
+    "asksNothing": "Nada: é só chegar lá.",
+    "bossChance": "Chance em cada mapa",
+    "bossHint": "Clique num mapa para ver o ponto mais provável.",
+    "raidLength": "Raid de {{min}} min",
+    "objectivesHere_one": "{{count}} objetivo seu aqui.",
+    "objectivesHere_other": "{{count}} objetivos seus aqui.",
+    "action": {
+      "intel": "Intel do mapa",
+      "route": "Rota da raid",
+      "minimap": "Minimapa sobre o jogo: ligar / desligar",
+      "follow": "Seguir minha posição: ligar / desligar",
+      "grid": "Grade de referência: ligar / desligar",
+      "compact": "Modo compacto: ligar / desligar"
     }
   }
 }

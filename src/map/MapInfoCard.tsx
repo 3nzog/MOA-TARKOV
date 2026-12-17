@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowSquareOut, CaretLeft, CaretRight, SignOut, Scroll, X } from '@phosphor-icons/react';
-import { IconButton, Modal, Spinner } from '../ui';
+import { dialogOpen, IconButton, Modal, Spinner } from '../ui';
 import type { TarkovTask, TaskObjective } from '../api/types';
 import type { Poi } from '../poi/types';
 import QuestGuide from '../quests/QuestGuide';
@@ -65,7 +65,7 @@ function useCardPlacement(at: Point | undefined) {
 export default function MapInfoCard({ card, onClose }: { card: MapCard; onClose: () => void }) {
   const { t } = useTranslation();
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !dialogOpen() && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);

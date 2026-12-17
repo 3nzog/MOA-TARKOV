@@ -114,7 +114,8 @@
       "follow": "Seguir posición al hacer captura",
       "grid": "Cuadrícula de referencia",
       "minimap": "Minimapa superpuesto",
-      "assistant": "Asistente de la raid"
+      "assistant": "Asistente de la raid",
+      "palette": "Búsqueda rápida"
     },
     "minimap": "Minimapa superpuesto",
     "minimapHint": "Un mapa pequeño en su propia ventana, por encima del juego en una esquina libre (arriba a la derecha por defecto), centrado en ti y girando hacia donde miras. El juego debe estar en modo Sin bordes — no se puede mostrar nada sobre pantalla completa exclusiva.",
@@ -1751,6 +1752,69 @@
       "testLine": "Siguiente: gasolinera. 180 metros, a la derecha.",
       "noVoice": "Este Windows no tiene voz en español. Para instalarla: Configuración de Windows, Hora e idioma, Voz.",
       "noSound": "El volumen de los sonidos está en cero: la voz también queda en silencio."
+    }
+  },
+  "palette": {
+    "title": "Búsqueda rápida",
+    "button": "Buscar",
+    "placeholder": "Objeto, munición, misión, salida, jefe, mapa…",
+    "loading": "Cargando objetos y precios…",
+    "none": "Nada para “{{query}}”.",
+    "keys": {
+      "choose": "elegir",
+      "open": "abrir"
+    },
+    "kind": {
+      "recent": "Recientes",
+      "action": "Acciones",
+      "map": "Mapas",
+      "quest": "Misiones",
+      "exit": "Salidas",
+      "boss": "Jefes",
+      "ammo": "Munición",
+      "item": "Objetos"
+    },
+    "tips": {
+      "title": "Qué puedes buscar",
+      "item": "Un objeto: su precio, quién lo compra y para qué sirve aún",
+      "key": "Una llave: la puerta que abre, en el mapa",
+      "ammo": "Una bala: penetración, daño y qué blindaje atraviesa",
+      "quest": "Una misión: qué falta y dónde",
+      "exit": "Una salida: dónde está y qué pide",
+      "boss": "Un jefe: en qué mapas y con qué probabilidad",
+      "english": "Los nombres en inglés también valen."
+    },
+    "showOn": "Mostrar en {{map}}",
+    "showOnMap": "Mostrar en el mapa",
+    "openMap": "Abrir el mapa",
+    "inPlanner": "Abrir en el planificador",
+    "inBallistics": "Abrir en balística",
+    "size": "{{w}}×{{h}} casillas",
+    "sellFlea": "Mejor venta: mercadillo, media de 24 h",
+    "sellTrader": "Mejor venta: {{trader}}",
+    "sellTo": "Vender a {{trader}}",
+    "buyFrom": "Comprar a {{trader}}",
+    "perSlot": "Por casilla",
+    "pricesOf": "Precios del {{date}}",
+    "opens_one": "Abre {{count}} cerradura",
+    "opens_other": "Abre {{count}} cerraduras",
+    "needs": "Aún sirve para",
+    "noNeeds": "Ninguna misión, mejora del refugio ni receta lo pide.",
+    "missing": "Falta:",
+    "asks": "Qué pide",
+    "asksNothing": "Nada: solo hay que llegar.",
+    "bossChance": "Probabilidad por mapa",
+    "bossHint": "Haz clic en un mapa para ver su punto más probable.",
+    "raidLength": "Incursión de {{min}} min",
+    "objectivesHere_one": "{{count}} objetivo tuyo aquí.",
+    "objectivesHere_other": "{{count}} objetivos tuyos aquí.",
+    "action": {
+      "intel": "Información del mapa",
+      "route": "Ruta de la incursión",
+      "minimap": "Minimapa sobre el juego: activar / desactivar",
+      "follow": "Seguir mi posición: activar / desactivar",
+      "grid": "Cuadrícula de referencia: activar / desactivar",
+      "compact": "Modo compacto: activar / desactivar"
     }
   }
 }

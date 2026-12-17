@@ -1320,3 +1320,24 @@ button:disabled {
   flex-wrap: wrap;
   margin-top: 10px;
 }
+
+/* Where a search or the assistant took the map (FlyTo): two rings close in on
+   the spot three times, then one stays a moment and goes. 6 s in all, as long as
+   the marker lives. */
+.fly-mark { pointer-events: none; }
+.fly-mark i {
+  position: absolute;
+  inset: 8px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+  animation: fly-mark-stay 6s linear forwards;
+}
+.fly-mark i + i { inset: 0; animation: fly-mark-close 1.1s var(--ease-out) 3 both; }
+@keyframes fly-mark-close {
+  from { transform: scale(2.4); opacity: 0; }
+  40% { opacity: 0.9; }
+  to { transform: scale(0.7); opacity: 0; }
+}
+@keyframes fly-mark-stay { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fly-mark i + i { display: none; } }

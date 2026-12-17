@@ -93,7 +93,10 @@ import { facetDefaultOn } from './poi/facets';
 import DangerZoneLayer from './map/DangerZoneLayer';
 import { ART_MAPS, TILE_STYLES } from './map/mapStyles';
 import { sniperSpots } from './poi/sniper';
-import type { PlannerTab } from './planner/PlannerPanel';
+import type { PlannerFocus, PlannerTab } from './planner/PlannerPanel';
+import PaletteButton from './palette/PaletteButton';
+import type { PaletteHandlers } from './palette/actions';
+import type { PaletteGo } from './palette/Palette';
 import { scannedItems } from './planner/scanned';
 import { setAppearance, useAppearance } from './appearance/useAppearance';
 import Intro from './intro/Intro';
@@ -148,6 +151,7 @@ const BallisticsPanel = lazy(() => import('./ballistics/BallisticsPanel'));
 const MapInfoCard = lazy(() => import('./map/MapInfoCard'));
 const PhoneModal = lazy(() => import('./phone/PhoneModal'));
 const AssistantPanel = lazy(() => import('./assistant/AssistantPanel'));
+const Palette = lazy(() => import('./palette/Palette'));
 import { knownSymbol, setSelfSymbol, useSelfSymbol } from './squad/symbols';
 import { hexForColorId } from '../shared/squadProtocol';
 
@@ -157,6 +161,7 @@ import { hexForColorId } from '../shared/squadProtocol';
 // → infinite loop. A shared frozen constant keeps the prop reference stable
 // when the selected map has no objectives entry.
 const EMPTY_OBJECTIVES: never[] = [];
+const NO_OBJECTIVES = {};
 
 // The shell: composes the app's state (src/app/use*.ts, one concern each) and
 // lays out the rail, the map stage and the modals. Behavior lives in the hooks.
@@ -175,6 +180,8 @@ function App() {
   const [patchNotesOpen, setPatchNotesOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  // The search over everything (Ctrl+K).
+  const [paletteOpen, setPaletteOpen] = useState(false);
   // The card over the map for a clicked quest pin or extraction.
   const [mapCard, setMapCard] = useState<MapCard | null>(null);
   // Where the pointer last went down on the map (screen pixels): the card of a
@@ -183,6 +190,9 @@ function App() {
   // Cartridges read from the last flea-market screenshot; opening on them.
   const [screenAmmo, setScreenAmmo] = useState<string[] | null>(null);
   const [plannerTab, setPlannerTab] = useState<PlannerTab>('summary');
+  const [plannerFocus, setPlannerFocus] = useState<PlannerFocus | null>(null);
+  // A cartridge picked in the search, for the ammo page to open on.
+  const [ammoFocus, setAmmoFocus] = useState<string | null>(null);
   const appearance = useAppearance();
   // The glass logo reveal plays once per launch (Settings → Appearance turns it off).
   // The opening: once at start (it decides for itself whether to play) and on
@@ -232,7 +242,8 @@ function App() {
       appearance.upcomingQuests ||
       (routePrefs.on && routePrefs.goal === 'hideout') ||
       stashSeen !== null ||
-      priceCardSeen,
+      priceCardSeen ||
+      paletteOpen,
   );
   const tracker = useTracker({
     progress: quests.progress,
@@ -1022,6 +1033,8 @@ function App() {
   const handleToggleSection = useCallback((s: RailSection) => {
     setRailSection((cur) => (cur === s ? (isPageSection(s) ? lastPanel.current : null) : s));
   }, []);
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
+  const clearAmmoFocus = useCallback(() => setAmmoFocus(null), []);
   const closePage = useCallback(() => {
     setRailSection(lastPanel.current);
     setScreenAmmo(null);
@@ -1039,7 +1052,7 @@ function App() {
   // Shows a place on the map: a stop of the assistant, an exit, a search result.
   const [flyTo, setFlyTo] = useState<FlyTarget | null>(null);
   const showPlace = useCallback((mapId: string, at: { x: number; z: number }) => {
-    setFlyTo((cur) => ({ n: (cur?.n ?? 0) + 1, mapId, x: at.x, z: at.z }));
+    setFlyTo({ mapId, x: at.x, z: at.z });
   }, []);
   const pageOpen = isPageSection(railSection) && !compact.compact;
 
@@ -1048,6 +1061,7 @@ function App() {
   const { toggle: toggleCompact, setCompact } = compact;
   const hotkeyHandlers = useMemo<Record<HotkeyAction, () => void>>(
     () => ({
+      palette: () => setPaletteOpen((v) => !v),
       assistant: () => {
         setCompact(false);
         handleToggleSection('assistant');
@@ -1081,6 +1095,84 @@ function App() {
     [handleToggleSection, setCompact, toggleCompact, minimap.toggle, setFollowCenter, toggleGrid],
   );
   const hotkeys = useHotkeys(hotkeyHandlers);
+
+  // What the search can do here, and where its results lead.
+  const { setOn: setRouteOn } = route;
+  const { replay: syncLogs } = logReplay;
+  const phoneAvailable = phone.available;
+  const paletteHandlers = useMemo<PaletteHandlers>(() => {
+    const openSection = (s: RailSection) => {
+      setCompact(false);
+      setRailSection(s);
+    };
+    return {
+      section: openSection,
+      planner: (tab) => {
+        setPlannerTab(tab);
+        openSection('planner');
+      },
+      settings: (tab) => {
+        setSettingsTab(tab);
+        setSettingsOpen(true);
+      },
+      route: () => {
+        setRailSection((cur) => (isPageSection(cur) ? lastPanel.current : cur));
+        setRouteOn(true);
+        setRoutePrefs({ panel: true });
+      },
+      minimap: minimap.toggle,
+      compact: toggleCompact,
+      follow: () => setFollowCenter((v) => !v),
+      grid: toggleGrid,
+      phone: phoneAvailable ? () => setPhoneOpen(true) : undefined,
+      syncLogs,
+      howTo: () => setOnboardingOpen(true),
+      whatsNew: () => setPatchNotesOpen(true),
+      feedback: () => setFeedbackOpen(true),
+    };
+  }, [setCompact, setRouteOn, minimap.toggle, toggleCompact, setFollowCenter, toggleGrid, phoneAvailable, syncLogs]);
+  const { pin: pinQuest } = selection;
+  const paletteGo = useMemo<PaletteGo>(() => {
+    const openMap = (mapId: string) => {
+      setSelectedMapId(mapId);
+      // The card that may come with it belongs to this map already.
+      setCardMapId(mapId);
+      setRailSection((cur) => (isPageSection(cur) ? lastPanel.current : cur));
+    };
+    const { planner: openPlanner, section } = paletteHandlers;
+    return {
+      map: openMap,
+      place: (mapId, at) => {
+        openMap(mapId);
+        showPlace(mapId, at);
+      },
+      quest: (task, place) => {
+        openMap(place.mapId);
+        showPlace(place.mapId, place);
+        pinQuest('objective', place.objectiveId);
+        const objective = task.objectives?.find((o) => o.id === place.objectiveId);
+        if (objective) setMapCard({ kind: 'quest', task, objective });
+      },
+      questInPlanner: (id) => {
+        setPlannerFocus({ kind: 'quest', id });
+        openPlanner('quests');
+      },
+      exit: (poi) => {
+        const mapId = canonicalMapId(poi.mapId);
+        openMap(mapId);
+        showPlace(mapId, poi.position);
+        setMapCard({ kind: 'extract', poi, names: [...(exitAliases[poi.id] ?? []), poi.label] });
+      },
+      ammo: (id) => {
+        setAmmoFocus(id);
+        section('ballistics');
+      },
+      item: (id) => {
+        setPlannerFocus({ kind: 'item', id });
+        openPlanner('market');
+      },
+    };
+  }, [paletteHandlers, setSelectedMapId, showPlace, pinQuest, exitAliases]);
 
   // Name of the map the live raid is on, for the "in raid" pill. The fixed
   // list first (as the map picker does): the quest data only names maps that
@@ -1147,6 +1239,7 @@ function App() {
           setSettingsTab('devices');
           setSettingsOpen(true);
         }}
+        center={<PaletteButton onOpen={() => setPaletteOpen(true)} hotkey={hotkeys.map.palette} />}
       >
         <WipeChip wipe={wipe} turn={seasonTurn} notify={notify} />
       </TitleBar>
@@ -1403,6 +1496,8 @@ function App() {
                       panelExits={panelExitNames}
                       tab={plannerTab}
                       onTab={setPlannerTab}
+                      focus={plannerFocus}
+                      onFocus={setPlannerFocus}
                     />
                   </Suspense>
                 </div>
@@ -1432,6 +1527,8 @@ function App() {
                   onClose={closePage}
                   fromScreen={screenAmmo}
                   onClearScreen={() => setScreenAmmo(null)}
+                  focusId={ammoFocus}
+                  onFocusHandled={clearAmmoFocus}
                   playerLevel={quests.progress.levelSet ? quests.progress.playerLevel : null}
                   taskDone={taskDone}
                   taskName={(id) => quests.tasks.find((q) => q.id === id)?.name ?? null}
@@ -1670,6 +1767,24 @@ function App() {
           followArea={settings.followArea}
           onFollowAreaChange={settings.setFollowArea}
         />
+      )}
+      {paletteOpen && (
+        <Suspense fallback={null}>
+          <Palette
+            onClose={closePalette}
+            keys={hotkeys.map}
+            on={paletteHandlers}
+            go={paletteGo}
+            load={progressionLoad}
+            tasks={quests.tasks}
+            statuses={questStatuses}
+            planner={planner}
+            poisByMapId={pois.poisByMapId}
+            exitAliases={exitAliases}
+            selectedMapId={selectedMapId}
+            objectivesByMap={openQuests?.availableObjectivesByMap ?? NO_OBJECTIVES}
+          />
+        </Suspense>
       )}
       {phoneOpen && (
         <Suspense fallback={null}>
