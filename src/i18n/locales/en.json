@@ -324,17 +324,34 @@
       "sniperCone": "Likely aim cone",
       "sniperConeHint": "Also shows where the sniper probably aims, estimated from the exits, loot and spawns around it. An estimate: the game does not tell where it aims."
     },
-    "sourceUpdateFound_one": "New version on GitHub ({{count}} change). Click the green arrow on the side bar to update.",
-    "sourceUpdateFound_other": "New version on GitHub ({{count}} changes). Click the green arrow on the side bar to update.",
-    "sourceUpdating": "Opening the updater: MoA closes and comes back with the new version."
+    "sourceUpdateFound_one": "New version on GitHub ({{count}} change). Click the button next to minimize to update.",
+    "sourceUpdateFound_other": "New version on GitHub ({{count}} changes). Click the button next to minimize to update.",
+    "sourceUpdating": "MoA closes now and comes back updated. Building the new version takes 2 to 10 minutes: leave the black window open.",
+    "updateOffline": "Couldn't reach GitHub right now, so there may be a new version. Check your internet and try again.",
+    "buildFailed": {
+      "disk": "The new version did not fit on the disk, so the previous one is still running. Free up about 5 GB and update again.",
+      "memory": "There was not enough memory to build the new version, so the previous one is still running. Close the game and the browser and update again.",
+      "blocked": "Windows or your antivirus blocked the compiler, so the previous version is still running. See Protection history in Windows Security.",
+      "sdk": "The Windows SDK is missing, so the previous version is still running. In Visual Studio Installer, tick Desktop development with C++ and update again.",
+      "busy": "The antivirus or OneDrive was holding a file, so the previous version is still running. Update again in a moment.",
+      "network": "The internet dropped during the update, so the previous version is still running. Update again.",
+      "other": "The new version did not build on this PC, so the previous one is still running. Send the launcher log to whoever is helping you."
+    }
   },
   "errors": {
     "failedToLoadQuestData": "Failed to load quest data",
-    "refreshFailed": "Refresh failed",
-    "updateFailed": "Update failed",
+    "refreshFailed": "Couldn't reach tarkov.dev to refresh. What is on screen stays.",
+    "updateFailed": "The update did not start. Open MoA with the Abrir Tarkov MoA shortcut to update.",
     "replayFailed": "Replay failed",
     "squadServerOffline": "Couldn't reach the squad server — it may be offline. Check your connection and try again.",
-    "squadUnreachable": "Couldn't reach the squad. Double-check the code and your connection, then try again."
+    "squadUnreachable": "Couldn't reach the squad. Double-check the code and your connection, then try again.",
+    "folder": {
+      "logs-not-found": "The Tarkov folder was not found by itself. Choose it below.",
+      "root-missing": "That folder no longer exists. Choose the game folder again.",
+      "root-without-logs": "That folder has no Logs folder in it. Choose the one with EscapeFromTarkov.exe.",
+      "root-no-game-logs": "There are no game logs in that folder. Choose the one with EscapeFromTarkov.exe, not the launcher.",
+      "save-failed": "The folder could not be saved. Try again."
+    }
   },
   "squad": {
     "name": "Name",
@@ -916,7 +933,8 @@
       "body": "Closing ends every connection: party, linked PC and phone. Minimized, it stays in the tray (next to the Windows clock) and keeps them.",
       "tray": "Minimize",
       "quit": "Close",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "remember": "Remember my choice"
     }
   },
   "wipe": {
@@ -1475,7 +1493,14 @@
     "showOnGame": "Open when Tarkov starts",
     "showOnGameHint": "The window comes up on its own when Tarkov starts. On a second PC linked to the game PC it comes up too, so both screens open together.",
     "gameLaunched": "Tarkov started",
-    "failed": "Could not change it: {{error}}"
+    "failed": "Could not change it: {{error}}",
+    "onClose": "When closing the window",
+    "onCloseHint": "Minimized, MoA waits in the tray (next to the Windows clock) and keeps the party, the linked PC and the phone connected. Closed, everything disconnects.",
+    "onCloseChoice": {
+      "ask": "Ask",
+      "tray": "Minimize",
+      "quit": "Close"
+    }
   },
   "scav": {
     "title": "Scav",

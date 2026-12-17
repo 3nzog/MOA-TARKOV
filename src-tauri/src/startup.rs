@@ -203,6 +203,16 @@ pub fn show_main_asked() {
     }
 }
 
+/// The .bat is about to replace this .exe (instance.rs): the app ends as with
+/// "Sair", so what it was writing gets written.
+pub fn quit_asked() {
+    let app = MAIN_WINDOW.state.lock().unwrap_or_else(|e| e.into_inner()).0.clone();
+    match app {
+        Some(app) => app.exit(0),
+        None => std::process::exit(0),
+    }
+}
+
 /// The window exists (setup, after it was shown or left in the tray): a copy
 /// opened in the meantime gets it shown now.
 pub fn main_ready(app: &AppHandle) {
@@ -219,6 +229,32 @@ pub fn main_show(app: AppHandle) {
 /// Sent to the main window when it is asked to close: it asks the player
 /// (close everything, or minimize to the tray).
 pub const CLOSE_ASKED_EVENT: &str = "main-close-asked";
+/// How long the page has to show the question.
+const CLOSE_ANSWER: std::time::Duration = std::time::Duration::from_secs(3);
+static CLOSE_HEARD: AtomicBool = AtomicBool::new(false);
+
+/// The X (or Alt+F4) was pressed and the close is held: the page asks. A page
+/// that crashed cannot, and the window could not be closed at all: without a
+/// sign from it in time, the window goes to the tray ("Sair" there ends the app).
+pub fn ask_to_close(app: &AppHandle) {
+    use tauri::Emitter;
+    CLOSE_HEARD.store(false, Ordering::SeqCst);
+    let _ = app.emit_to("main", CLOSE_ASKED_EVENT, ());
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(CLOSE_ANSWER);
+        if !CLOSE_HEARD.load(Ordering::SeqCst) {
+            crate::net::log("app: a tela não respondeu ao fechar; janela na bandeja");
+            main_to_tray(app);
+        }
+    });
+}
+
+/// The page is asking the player.
+#[tauri::command]
+pub fn close_heard() {
+    CLOSE_HEARD.store(true, Ordering::SeqCst);
+}
 
 /// "Minimizar" in the close question: hidden in the tray, connections kept.
 #[tauri::command]

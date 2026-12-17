@@ -53,3 +53,17 @@ jobs:
         run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
       - run: cargo test --locked   # REQUIRED — a stale Cargo.lock fails here
         working-directory: src-tauri
+
+  launcher:
+    name: Launcher — install, update and every way it fails
+    # "Abrir Tarkov MoA.bat" is what puts a new version on each PC: run for
+    # real, against a pretend GitHub and a pretend compiler.
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@stable
+      - run: node scripts/launcher-e2e.mjs

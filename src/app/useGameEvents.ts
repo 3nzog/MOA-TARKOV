@@ -16,6 +16,8 @@ import {
   type UnlistenFn,
 } from '../services/tauriEvents';
 import { mapIdFromLogLocation } from '../map/logLocationMap';
+import { folderError } from '../services/eftFolder';
+import type { Notify } from '../ui';
 import { applyQuestEvent, type LocalProgress } from '../state/localProgress';
 import {
   mergeSideScan,
@@ -172,7 +174,7 @@ export function useGameEvents({ setProgress, setSelectedMapId, setHistory, onLiv
 
 // "Sync past logs": replays every log file on disk through the watcher, for
 // a first launch or after the app was closed during a raid.
-export function useLogReplay(notify: (message: string) => void) {
+export function useLogReplay(notify: Notify) {
   const { t } = useTranslation();
   const [replaying, setReplaying] = useState(false);
 
@@ -180,9 +182,10 @@ export function useLogReplay(notify: (message: string) => void) {
     setReplaying(true);
     try {
       const count = await replayPastLogs();
-      notify(t('rail.replayedLogs', { count }));
+      notify(t('rail.replayedLogs', { count }), { variant: 'success' });
     } catch (err) {
-      notify(err instanceof Error ? err.message : t('errors.replayFailed'));
+      console.warn('[logs] replay failed:', err);
+      notify(folderError(err, t) ?? t('errors.replayFailed'), { variant: 'error' });
     } finally {
       setReplaying(false);
     }

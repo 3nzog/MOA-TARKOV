@@ -50,7 +50,7 @@ describe('the .bat launchers', () => {
     const text = read('Abrir Tarkov MoA.bat');
     const guard = text.indexOf('if defined RC if not exist "%RC%" set "RC="');
     expect(guard).toBeGreaterThan(0);
-    expect(text.indexOf('call npx tauri build --no-bundle')).toBeGreaterThan(guard);
+    expect(text.indexOf('call :logged "npx tauri build --no-bundle"')).toBeGreaterThan(guard);
   });
 
   it.each(bats)('%s keeps Windows (CRLF) line endings on every line', (f) => {

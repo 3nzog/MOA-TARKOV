@@ -324,17 +324,34 @@
       "sniperCone": "Cone de mira provável",
       "sniperConeHint": "Mostra também para onde o sniper provavelmente mira, estimado pelas extrações, loot e spawns em volta. É uma estimativa: o jogo não informa a mira."
     },
-    "sourceUpdateFound_one": "Versão nova no GitHub ({{count}} mudança). Clique na seta verde da barra lateral para atualizar.",
-    "sourceUpdateFound_other": "Versão nova no GitHub ({{count}} mudanças). Clique na seta verde da barra lateral para atualizar.",
-    "sourceUpdating": "Abrindo o atualizador: o MoA fecha e volta com a versão nova."
+    "sourceUpdateFound_one": "Versão nova no GitHub ({{count}} mudança). Clique no botão ao lado do minimizar para atualizar.",
+    "sourceUpdateFound_other": "Versão nova no GitHub ({{count}} mudanças). Clique no botão ao lado do minimizar para atualizar.",
+    "sourceUpdating": "O MoA vai fechar e voltar atualizado. Compilar a versão nova leva de 2 a 10 minutos: deixe a janela preta aberta.",
+    "updateOffline": "Não deu para falar com o GitHub agora, então pode haver versão nova. Confira a internet e tente de novo.",
+    "buildFailed": {
+      "disk": "A versão nova não coube no disco, então continua a anterior. Libere uns 5 GB e atualize de novo.",
+      "memory": "Faltou memória para compilar a versão nova, então continua a anterior. Feche o jogo e o navegador e atualize de novo.",
+      "blocked": "O Windows ou o antivírus bloqueou o compilador, então continua a versão anterior. Veja o Histórico de proteção na Segurança do Windows.",
+      "sdk": "Falta o SDK do Windows, então continua a versão anterior. No Visual Studio Installer, marque Desenvolvimento para desktop com C++ e atualize de novo.",
+      "busy": "O antivírus ou o OneDrive estava segurando um arquivo, então continua a versão anterior. Atualize de novo daqui a pouco.",
+      "network": "A internet caiu no meio da atualização, então continua a versão anterior. Atualize de novo.",
+      "other": "A versão nova não compilou neste PC, então continua a anterior. Mande o registro do abridor para quem for te ajudar."
+    }
   },
   "errors": {
     "failedToLoadQuestData": "Falha ao carregar os dados das missões",
-    "refreshFailed": "Falha ao atualizar",
-    "updateFailed": "Falha na atualização",
+    "refreshFailed": "Não deu para falar com o tarkov.dev agora. O que está na tela continua valendo.",
+    "updateFailed": "A atualização não começou. Abra o MoA pelo atalho Abrir Tarkov MoA para atualizar.",
     "replayFailed": "Falha ao reprocessar",
     "squadServerOffline": "Não foi possível acessar o servidor do esquadrão — ele pode estar offline. Verifique sua conexão e tente de novo.",
-    "squadUnreachable": "Não foi possível acessar o esquadrão. Confira o código e sua conexão e tente de novo."
+    "squadUnreachable": "Não foi possível acessar o esquadrão. Confira o código e sua conexão e tente de novo.",
+    "folder": {
+      "logs-not-found": "A pasta do Tarkov não foi encontrada sozinha. Escolha ela abaixo.",
+      "root-missing": "Essa pasta não existe mais. Escolha a pasta do jogo de novo.",
+      "root-without-logs": "Essa pasta não tem uma pasta Logs dentro. Escolha a que tem o EscapeFromTarkov.exe.",
+      "root-no-game-logs": "Não há registros do jogo nessa pasta. Escolha a que tem o EscapeFromTarkov.exe, não a do launcher.",
+      "save-failed": "Não deu para salvar a pasta. Tente de novo."
+    }
   },
   "squad": {
     "name": "Nome",
@@ -916,7 +933,8 @@
       "body": "Fechar encerra todas as conexões: party, PC vinculado e celular. Minimizado, ele fica na bandeja (perto do relógio do Windows) e continua conectado.",
       "tray": "Minimizar",
       "quit": "Fechar",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "remember": "Lembrar minha escolha"
     }
   },
   "wipe": {
@@ -1475,7 +1493,14 @@
     "showOnGame": "Abrir quando o Tarkov abrir",
     "showOnGameHint": "A janela aparece sozinha quando o Tarkov abre. Num segundo PC ligado ao PC do jogo ela aparece também, então as duas telas abrem juntas.",
     "gameLaunched": "O Tarkov abriu",
-    "failed": "Não deu para mudar: {{error}}"
+    "failed": "Não deu para mudar: {{error}}",
+    "onClose": "Ao fechar a janela",
+    "onCloseHint": "Minimizado, o MoA fica na bandeja (perto do relógio do Windows) e mantém a party, o PC vinculado e o celular conectados. Fechado, tudo desconecta.",
+    "onCloseChoice": {
+      "ask": "Perguntar",
+      "tray": "Minimizar",
+      "quit": "Fechar"
+    }
   },
   "scav": {
     "title": "Scav",

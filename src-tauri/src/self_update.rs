@@ -20,6 +20,15 @@ pub const FROM_LAUNCHER: &str = "MOA_FROM_LAUNCHER";
 /// (src/api/snapshotFiles.ts): a commit with nothing else in it is not a new
 /// version. It used to count as one, so the app was rebuilt every single day.
 const CODE: [&str; 3] = ["--", ".", ":(exclude)data"];
+/// The commit this .exe was built from (build.rs); empty outside a git folder.
+const BUILT_FROM: &str = env!("MOA_COMMIT");
+/// Written by the .bat when a version does not build on this PC: the commit
+/// and a word for the reason.
+const FAIL_NOTE: &str = r"src-tauri\target\release\moa-build-failed.txt";
+/// How long a version that did not build is left alone before trying again.
+const FAIL_PAUSE: Duration = Duration::from_secs(24 * 3600);
+/// Tells the .bat the player asked for the update: it builds even next to the game.
+const UPDATE_NOW: &str = "MOA_UPDATE_NOW";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(6);
 /// How long what GitHub said at start still answers the window's first check.
 const START_FETCH_FRESH: Duration = Duration::from_secs(60);
@@ -114,17 +123,44 @@ fn upstream(root: &Path) -> Option<String> {
     })
 }
 
-/// GitHub has commits this folder does not have yet. A folder that is only
-/// ahead (unsent work of its own) is up to date.
+/// Where the version that runs is: the commit the .exe was built from, when
+/// this folder has it, else the folder's own. A folder already updated whose
+/// new .exe was not built yet is not up to date.
+fn running<'a>(root: &Path, built: &'a str) -> &'a str {
+    let known = built.len() == 40
+        && git(root).args(["cat-file", "-e", &format!("{built}^{{commit}}")]).status().is_ok_and(|s| s.success());
+    if known {
+        built
+    } else {
+        "HEAD"
+    }
+}
+
+/// GitHub has commits that what runs here does not have yet. A folder that is
+/// only ahead (unsent work of its own) is up to date.
 fn behind(root: &Path) -> bool {
-    pending(root).is_some()
+    pending(root, running(root, BUILT_FROM)).is_some()
+}
+
+/// Why the newest version did not build on this PC, when the .bat tried it
+/// less than a day ago: trying again by itself would only repeat it.
+fn failed_lately(root: &Path) -> Option<String> {
+    let note = root.join(FAIL_NOTE);
+    let age = std::fs::metadata(&note).ok()?.modified().ok()?.elapsed().unwrap_or_default();
+    let text = std::fs::read_to_string(&note).ok()?;
+    let (commit, why) = text.trim().split_once(' ')?;
+    let newest = upstream(root).and_then(|up| code_commit(root, &up))?;
+    (age < FAIL_PAUSE && commit == newest).then(|| why.trim().to_string())
 }
 
 /// Opens the .bat in its own window, marked so that the .exe it opens at the
-/// end does not check again.
-fn hand_over(root: &Path) -> bool {
+/// end does not check again. `asked`: the player clicked on "update".
+fn hand_over(root: &Path, asked: bool) -> bool {
     let mut cmd = Command::new(root.join(LAUNCHER));
     cmd.current_dir(root).env(FROM_LAUNCHER, "1");
+    if asked {
+        cmd.env(UPDATE_NOW, "1");
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -149,68 +185,83 @@ pub fn hand_over_if_outdated() -> bool {
         return false;
     }
     fetched_at_start();
-    if !behind(&root) {
+    if !behind(&root) || failed_lately(&root).is_some() {
         return false;
     }
-    hand_over(&root)
+    hand_over(&root, false)
 }
 
 /// A newer version waiting on GitHub, for the "update" button in the app.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceUpdate {
-    /// Commits this folder does not have yet (those with code in them).
+    /// Commits what runs here does not have yet (those with code in them).
     pub count: u64,
     /// The newest one's title.
     pub subject: String,
+    /// Why it did not build on this PC, when it was tried already.
+    pub failed: Option<String>,
 }
 
-fn pending(root: &Path) -> Option<SourceUpdate> {
+/// What asking GitHub answered. "No answer" is not "up to date".
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+pub enum SourceCheck {
+    Available(SourceUpdate),
+    UpToDate,
+    Offline,
+    /// Not a folder the .bat updates, or a development build.
+    NotSource,
+}
+
+fn pending(root: &Path, from: &str) -> Option<SourceUpdate> {
     let up = upstream(root)?;
-    let range = format!("HEAD..{up}");
+    let range = format!("{from}..{up}");
     let ask = |args: &[&str]| git_out(root, &[args, &[range.as_str()], &CODE].concat());
     let count = ask(&["rev-list", "--count"])?.parse::<u64>().ok()?;
     (count > 0).then(|| SourceUpdate {
         count,
         subject: ask(&["log", "-1", "--format=%s"]).unwrap_or_default(),
+        failed: failed_lately(root),
     })
 }
 
-/// The commit whose code this folder has: the last one that touched more than
-/// the game's data, so two PCs with the same code say the same version even if
-/// one has newer prices.
-fn code_commit(root: &Path) -> Option<String> {
-    git_out(root, &[&["log", "-1", "--format=%H"][..], &CODE].concat()).filter(|s| s.len() == 40)
+/// The commit whose code `at` has: the last one that touched more than the
+/// game's data, so two PCs with the same code say the same version even if one
+/// has newer prices.
+fn code_commit(root: &Path, at: &str) -> Option<String> {
+    git_out(root, &[&["log", "-1", "--format=%H", at][..], &CODE].concat()).filter(|s| s.len() == 40)
 }
 
-/// Asks GitHub (git fetch) whether this folder is behind. Null when up to
-/// date, offline, or when this is not a folder the .bat updates (or a
-/// development build). The window's first check right after a start that
-/// already fetched (the .bat's, or `hand_over_if_outdated`'s) is answered from
-/// that fetch: no second trip to GitHub.
+/// Asks GitHub (git fetch) whether what runs here is behind. The window's
+/// first check right after a start that already fetched (the .bat's, or
+/// `hand_over_if_outdated`'s) is answered from that fetch: no second trip to
+/// GitHub.
 #[tauri::command]
-pub async fn source_update_check() -> Option<SourceUpdate> {
+pub async fn source_update_check() -> SourceCheck {
     if cfg!(debug_assertions) {
-        return None;
+        return SourceCheck::NotSource;
     }
     let just_fetched = take_start_fetch(START_FETCH_FRESH);
     tauri::async_runtime::spawn_blocking(move || {
-        let root = project_root()?;
+        let Some(root) = project_root() else { return SourceCheck::NotSource };
         if !just_fetched && !fetch(&root, Duration::from_secs(20)) {
-            return None;
+            return SourceCheck::Offline;
         }
-        pending(&root)
+        match pending(&root, running(&root, BUILT_FROM)) {
+            Some(u) => SourceCheck::Available(u),
+            None => SourceCheck::UpToDate,
+        }
     })
     .await
-    .ok()
-    .flatten()
+    .unwrap_or(SourceCheck::Offline)
 }
 
-/// The exact version this copy runs: the folder's last commit with code in it
-/// (null outside a folder the .bat updates). Sent with the app's "I am here" (src/net/cloud.ts),
-/// so the list of versions can tell who is behind. Read once per run (it was
-/// one git process per "I am here"): the build that runs does not change
-/// while it runs, an update reopens the app.
+/// The exact version this copy runs: the commit it was built from, else the
+/// folder's last one with code in it (null outside a folder the .bat updates).
+/// Sent with the app's "I am here" (src/net/cloud.ts), so the list of versions
+/// can tell who is behind. Read once per run (it was one git process per "I am
+/// here"): the build that runs does not change while it runs.
 #[tauri::command]
 pub async fn source_commit() -> Option<String> {
     static COMMIT: OnceLock<String> = OnceLock::new();
@@ -219,7 +270,10 @@ pub async fn source_commit() -> Option<String> {
     }
     let commit = tauri::async_runtime::spawn_blocking(|| {
         let root = project_root()?;
-        code_commit(&root)
+        if BUILT_FROM.len() == 40 {
+            return Some(BUILT_FROM.to_string());
+        }
+        code_commit(&root, "HEAD")
     })
     .await
     .ok()
@@ -269,6 +323,10 @@ pub async fn source_update_quiet(app: tauri::AppHandle) -> Result<bool, String> 
         return Ok(false);
     }
     let root = project_root().ok_or("not-source")?;
+    // Tried already and it did not build here: not every ten minutes.
+    if failed_lately(&root).is_some() {
+        return Ok(false);
+    }
     if !hand_over_quiet(&root) {
         return Err("launcher".into());
     }
@@ -281,11 +339,20 @@ pub async fn source_update_quiet(app: tauri::AppHandle) -> Result<bool, String> 
 #[tauri::command]
 pub fn source_update_apply(app: tauri::AppHandle) -> Result<(), String> {
     let root = project_root().ok_or("not-source")?;
-    if !hand_over(&root) {
+    if !hand_over(&root, true) {
         return Err("launcher".into());
     }
     app.exit(0);
     Ok(())
+}
+
+/// In the connection log, for the remote diagnosis: the update the .bat could
+/// not build a moment ago (it opened this older version instead).
+pub fn log_failed_update() {
+    let Some(root) = project_root() else { return };
+    if let Some(why) = failed_lately(&root) {
+        crate::net::log(format!("app: a atualização não compilou neste PC ({why}); rodando a anterior"));
+    }
 }
 
 #[cfg(test)]
@@ -334,22 +401,41 @@ mod tests {
         assert!(is_project(&here));
 
         assert!(fetch(&here, FETCH_TIMEOUT));
-        assert!(!behind(&here), "same version");
+        assert!(pending(&here, "HEAD").is_none(), "same version");
+        let one = git_out(&here, &["rev-parse", "HEAD"]).unwrap();
 
         // A new version on "GitHub".
         std::fs::write(origin.join("a.txt"), "new").unwrap();
         run(&origin, &["add", "."]);
         run(&origin, &["commit", "--quiet", "-m", "two"]);
         assert!(fetch(&here, FETCH_TIMEOUT));
-        assert!(behind(&here), "GitHub has a newer version");
-        assert_eq!(code_commit(&origin), git_out(&origin, &["rev-parse", "HEAD"]));
+        assert!(pending(&here, "HEAD").is_some(), "GitHub has a newer version");
+        assert_eq!(code_commit(&origin, "HEAD"), git_out(&origin, &["rev-parse", "HEAD"]));
 
-        // Caught up and then ahead with work of its own: not outdated.
+        // Downloaded, but what runs was built from the one before: still behind.
         run(&here, &["merge", "--quiet", "--ff-only", "origin/main"]);
+        assert!(pending(&here, "HEAD").is_none());
+        assert_eq!(running(&here, &one), one);
+        assert!(pending(&here, running(&here, &one)).is_some(), "not built yet");
+        // A commit this folder never had (built elsewhere) says nothing.
+        assert_eq!(running(&here, &"a".repeat(40)), "HEAD");
+        assert_eq!(running(&here, ""), "HEAD");
+
+        // It did not build here: left alone, until another version comes.
+        let two = code_commit(&here, "HEAD").unwrap();
+        let note = here.join(FAIL_NOTE);
+        std::fs::create_dir_all(note.parent().unwrap()).unwrap();
+        std::fs::write(&note, format!("{two} disk\r\n")).unwrap();
+        assert_eq!(failed_lately(&here).as_deref(), Some("disk"));
+        assert_eq!(pending(&here, &one).unwrap().failed.as_deref(), Some("disk"));
+        std::fs::write(&note, format!("{one} disk\r\n")).unwrap();
+        assert_eq!(failed_lately(&here), None);
+
+        // Ahead with work of its own: not outdated.
         std::fs::write(here.join("b.txt"), "mine").unwrap();
         run(&here, &["add", "."]);
         run(&here, &["commit", "--quiet", "-m", "mine"]);
-        assert!(!behind(&here));
+        assert!(pending(&here, "HEAD").is_none());
 
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -375,18 +461,18 @@ mod tests {
         let one = git_out(&origin, &["rev-parse", "HEAD"]);
         commit("data/snapshot/prices.json", "1", "chore(data): prices");
         run(&base, &["clone", "--quiet", "origin", "here"]);
-        assert_eq!(code_commit(&here), one, "the code is still the one of before the prices");
+        assert_eq!(code_commit(&here, "HEAD"), one, "the code is still the one of before the prices");
 
         commit("data/snapshot/prices.json", "2", "chore(data): prices");
         commit("data/wipe.json", "2", "chore(data): wipe date");
         assert!(fetch(&here, FETCH_TIMEOUT));
-        assert!(!behind(&here), "only data");
+        assert!(pending(&here, "HEAD").is_none(), "only data");
 
         // A real one among them: counted once, and it is the title shown.
         commit("src/app.ts", "2", "The new screen");
         commit("data/snapshot/prices.json", "3", "chore(data): prices");
         assert!(fetch(&here, FETCH_TIMEOUT));
-        let update = pending(&here).expect("a new version");
+        let update = pending(&here, "HEAD").expect("a new version");
         assert_eq!((update.count, update.subject.as_str()), (1, "The new screen"));
 
         let _ = std::fs::remove_dir_all(&base);

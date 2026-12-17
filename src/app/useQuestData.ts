@@ -108,10 +108,12 @@ export function useQuestData({ onDerived, onRefreshError }: Options) {
     } catch (err) {
       if (my !== seq.current) return;
       if (kind === 'refresh') {
-        cbs.current.onRefreshError(err instanceof Error ? err.message : cbs.current.t('errors.refreshFailed'));
+        console.warn('[quests] refresh failed:', err);
+        cbs.current.onRefreshError(cbs.current.t('errors.refreshFailed'));
       } else if (!quiet || current.current.tasks === null) {
         // A failed re-check keeps the list it has; with none, it says why.
-        setError(err instanceof Error ? err.message : cbs.current.t('errors.failedToLoadQuestData'));
+        console.warn('[quests] load failed:', err);
+        setError(cbs.current.t('errors.failedToLoadQuestData'));
       }
     } finally {
       inFlight.current -= 1;

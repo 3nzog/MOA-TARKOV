@@ -68,17 +68,17 @@ fn logs_dir_under(root: &Path) -> Option<PathBuf> {
     None
 }
 
+/// The errors here are codes the page says in the player's language
+/// (src/services/eftFolder.ts).
 pub fn resolve_logs_dir(cfg: &EftConfig) -> Result<PathBuf, String> {
     if let Some(root) = cfg.install_root.as_deref() {
         let root_path = PathBuf::from(root);
         if !root_path.is_dir() {
-            return Err(format!("Install root does not exist: {}", root));
+            return Err("root-missing".into());
         }
         match logs_dir_under(&root_path) {
             Some(p) => return Ok(p),
-            None => return Err(format!(
-                "No Logs or build/Logs subdir under {}", root
-            )),
+            None => return Err("root-without-logs".into()),
         }
     }
     crate::eft_logs::find_logs_dir()
@@ -106,13 +106,13 @@ pub fn set_eft_install_root(
 
     let logs_dir = resolve_logs_dir(&new_cfg)?;
     if root.is_some() && !has_any_application_log(&logs_dir) {
-        return Err(format!(
-            "No EFT log files found in {}. Pick the folder that contains the EFT executable, not the launcher or saves dir.",
-            logs_dir.display()
-        ));
+        return Err("root-no-game-logs".into());
     }
 
-    save(&app, &new_cfg).map_err(|e| format!("Failed to save config: {}", e))?;
+    save(&app, &new_cfg).map_err(|e| {
+        crate::net::log(format!("app: a pasta do jogo não foi salva: {e}"));
+        "save-failed"
+    })?;
 
     {
         let mut g = state.0.lock().map_err(|e| e.to_string())?;

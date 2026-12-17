@@ -11,6 +11,7 @@ import { useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { appFetch } from '../api/http';
 import { outOfSight, systemNotify } from '../services/systemNotify';
+import type { Notify } from '../ui';
 
 export const CLOUD_URL = 'https://ygcrrkgtqrumfrclxipg.supabase.co';
 export const CLOUD_KEY = 'sb_publishable_giTqgjq3vZ_5eHc0fnZvOQ_NxHVxQp6';
@@ -181,7 +182,7 @@ export interface CloudInfo {
  * phone, for the remote diagnosis), and the notices every few minutes and when
  * the window gets the focus.
  */
-export function useCloud(info: CloudInfo, notify: (message: string) => void, onUpdateNotice: () => void, title: string): void {
+export function useCloud(info: CloudInfo, notify: Notify, onUpdateNotice: () => void, title: string): void {
   const latest = useRef(info);
   useEffect(() => {
     latest.current = info;
@@ -242,7 +243,7 @@ export function useCloud(info: CloudInfo, notify: (message: string) => void, onU
         const fresh = unseen(list, seen);
         for (const n of fresh) {
           if (isDataOnly(n)) continue;
-          cbs.current.notify(n.message);
+          cbs.current.notify(n.message, { key: `notice-${n.id}` });
           if (outOfSight()) void systemNotify(cbs.current.title, n.message);
           if (n.level === 'update') cbs.current.onUpdateNotice();
         }

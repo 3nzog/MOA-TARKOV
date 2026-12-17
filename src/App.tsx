@@ -12,7 +12,7 @@ import MapPicker from './components/MapPicker';
 import { buildMapRows } from './components/mapRows';
 import MapEmptyState from './components/MapEmptyState';
 import QuestSidebar from './components/QuestSidebar';
-import { Toast, IconButton, Spinner } from './ui';
+import { Toasts, IconButton, Spinner, useToasts } from './ui';
 import Spine, { type RailSection } from './shell/Spine';
 import { isPageSection } from './shell/sections';
 import RailResizer from './shell/RailResizer';
@@ -155,9 +155,7 @@ const EMPTY_OBJECTIVES: never[] = [];
 // lays out the rail, the map stage and the modals. Behavior lives in the hooks.
 function App() {
   const { t } = useTranslation();
-  const [toast, setToast] = useState<string | null>(null);
-  // Stable: a new function each render would restart the toast's countdown.
-  const dismissToast = useCallback(() => setToast(null), []);
+  const { toasts, notify, dismiss: dismissToast } = useToasts();
   const [railSection, setRailSection] = useState<RailSection | null>('quests');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [artOpen, setArtOpen] = useState(false);
@@ -194,7 +192,7 @@ function App() {
   const selection = useQuestSelection();
   const quests = useQuestData({
     onDerived: selection.pruneStaleSelections,
-    onRefreshError: setToast,
+    onRefreshError: (message) => notify(message, { variant: 'error', key: 'refresh' }),
   });
   const { questState, loading, error } = quests;
   const { selectedMapId, setSelectedMapId, selectedMapDef } = useSelectedMap(questState);
@@ -239,7 +237,7 @@ function App() {
   // An O+O warning waits a moment: if the screenshot was an inventory instead, it is dropped.
   const panelToastTimer = useRef<number | undefined>(undefined);
   // A screenshot of the game's Tasks screen marks the listed active quests the logs missed.
-  useQuestScreen({ tasks: quests.tasks, progress: quests.progress, setProgress: quests.setProgress, notify: setToast });
+  useQuestScreen({ tasks: quests.tasks, progress: quests.progress, setProgress: quests.setProgress, notify });
   const priceScan = usePriceScan(
     () => extractSkipUntil.current,
     () => window.clearTimeout(panelToastTimer.current),
@@ -347,18 +345,18 @@ function App() {
     },
     onExtractPanel: (lines, missingLanguage) => extractPanelHandler.current?.(lines, missingLanguage),
   });
-  const logReplay = useLogReplay(setToast);
+  const logReplay = useLogReplay(notify);
   const floors = useFloors({
     selectedMapId,
     selectedMapDef,
     playerPos,
     setFloorLock: settings.setFloorLock,
   });
-  const pois = usePois({ selectedMapId, squad, notify: setToast });
+  const pois = usePois({ selectedMapId, squad, notify });
   // The player's own markers go to a linked extra screen too (see above).
   usePublishState('markers', pois.customPois);
   useMirroredState('markers', normalizeCustomPois, pois.setCustomPois);
-  const drawing = useDrawing({ selectedMapId, squad, notify: setToast });
+  const drawing = useDrawing({ selectedMapId, squad, notify });
   const squadSync = useSquadSync({
     squad,
     tasks: quests.tasks,
@@ -366,7 +364,7 @@ function App() {
     playerPos,
     selectedMapId,
   });
-  const update = useAppUpdate(setToast);
+  const update = useAppUpdate(notify);
   // The game started (here or on the linked game PC): the window comes up.
   const link = useLink();
   // The linked game PC as a party member here (this is its extra screen and
@@ -376,14 +374,14 @@ function App() {
     if (!name) return null;
     return Object.entries(squad.pcs ?? {}).find(([, pc]) => pc.name === name)?.[0] ?? null;
   }, [link.client, squad.pcs]);
-  useShowOnGameLaunch(setToast, t('startup.gameLaunched'));
+  useShowOnGameLaunch(notify, t('startup.gameLaunched'));
   // The group's database: who is on which version, and notices (also "new version").
   const cloudRole: 'game' | 'screen' | 'solo' = link.role === 'game' ? 'game' : link.client?.state === 'linked' ? 'screen' : 'solo';
   // The PC that only sends the game's position shows none of it.
   useSnapshotRefresh(cloudRole !== 'game');
   useCloud(
     { playerName: squad.identity.name, pcName: link.host?.name ?? null, role: cloudRole, appVersion: update.appVersion },
-    setToast,
+    notify,
     update.recheck,
     'Tarkov MoA',
   );
@@ -395,16 +393,16 @@ function App() {
   // PMC or Scav: learned from the raid's profile fingerprint (see raidHistory).
   const sideKnowledge = useMemo(() => learnSides(raidHistory.history), [raidHistory.history]);
   // The Scav's wait after a Scav raid, and the sound when it is over.
-  const scav = useScavTimer(raidHistory.history, sideKnowledge, setToast, t('scav.readyToast'));
+  const scav = useScavTimer(raidHistory.history, sideKnowledge, notify, t('scav.readyToast'));
   // A hideout craft or upgrade the player started is done: the sound, a
   // message, and an upgrade raises the station's built level.
   const { setStationLevel } = planner;
   const onHideoutDone = useCallback(
     (x: HideoutTimer) => {
-      setToast(t('hideoutTimers.done', { label: x.label }));
+      notify(t('hideoutTimers.done', { label: x.label }), { variant: 'success' });
       if (x.kind === 'upgrade' && x.level) setStationLevel(x.stationId, x.level);
     },
-    [setStationLevel, t],
+    [notify, setStationLevel, t],
   );
   useHideoutAlarms(onHideoutDone);
   // Re-checked every minute too, so a raid whose end never reached the logs
@@ -440,7 +438,7 @@ function App() {
       tracker,
     },
     liveRaid !== null || onboardingOpen || intro !== null,
-    setToast,
+    notify,
   );
   // Planner → Market → "Best time to sell": the app writes prices down on its
   // own, once an hour, also hidden in the tray, but never during a raid.
@@ -496,7 +494,7 @@ function App() {
             : null;
         if (msg) {
           window.clearTimeout(panelToastTimer.current);
-          panelToastTimer.current = window.setTimeout(() => setToast(msg), 1500);
+          panelToastTimer.current = window.setTimeout(() => notify(msg, { variant: 'warn' }), 1500);
         }
         return;
       }
@@ -516,7 +514,7 @@ function App() {
         ? t('extractPanel.readSwitched', { count: found.match.ids.size, map: mapLabel(found.mapId) })
         : t('extractPanel.read', { count: found.match.ids.size });
       const sideNote = proven && proven !== liveRaidSide ? ` ${t(proven === 'scav' ? 'extractPanel.provedScav' : 'extractPanel.provedPmc')}` : '';
-      setToast(`${head} ${names.join(' · ')}${sideNote}`);
+      notify(`${head} ${names.join(' · ')}${sideNote}`, { key: 'extracts' });
     };
   });
   const panelExitNames = useMemo(
@@ -698,8 +696,8 @@ function App() {
       .slice(0, 3)
       .map((l) => `${l.itemId ? names.item(l.itemId) : '…'} ${l.have}/${l.need}`)
       .join(', ');
-    setToast(t('planner.items.counted', { count: lines.length, list }));
-  }, [stashSeen, progressionData, quests.tasks, questStatuses, needsScope, plannerChecked, stationLevels, collected, updatePlanner, t]);
+    notify(t('planner.items.counted', { count: lines.length, list }), { key: 'counted' });
+  }, [stashSeen, progressionData, quests.tasks, questStatuses, needsScope, plannerChecked, stationLevels, collected, updatePlanner, notify, t]);
   const route = useRaidRoute({
     mapId: selectedMapId,
     own: questState,
@@ -1061,11 +1059,11 @@ function App() {
           setSettingsOpen(true);
         }}
       >
-        <WipeChip wipe={wipe} turn={seasonTurn} notify={setToast} />
+        <WipeChip wipe={wipe} turn={seasonTurn} notify={notify} />
       </TitleBar>
       {seasonTurn.asking && <StartOver turn={seasonTurn} />}
       {intro && <Intro key={intro} replay={intro === 'replay'} onDone={() => setIntro(null)} />}
-      <Toast message={toast} onDismiss={dismissToast} />
+      <Toasts toasts={toasts} onDismiss={dismissToast} />
       {priceScan.result && !onMarketTab && <PriceScanCard result={priceScan.result} onClose={priceScan.clear} uses={itemUses} />}
       <div
         className={`shell shell--${settings.railSide}${compact.compact ? ' shell--compact' : ''}${pageOpen ? ' shell--page' : ''}${railOpen ? ' shell--rail-open' : ''}`}

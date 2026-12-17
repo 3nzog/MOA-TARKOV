@@ -19,7 +19,7 @@ mod tracker;
 mod weblinks;
 
 use std::sync::{Arc, Mutex};
-use tauri::{Emitter, Listener, Manager};
+use tauri::{Listener, Manager};
 
 fn main() {
     // Already open (maybe hidden in the tray): that one comes up, this ends.
@@ -28,7 +28,7 @@ fn main() {
         instance::Start::Second => return,
         // Later copies are answered from now on (also while GitHub is asked):
         // the window comes up as soon as it exists.
-        instance::Start::First(lock) => instance::serve(lock, startup::show_main_asked),
+        instance::Start::First(lock) => instance::serve(lock, startup::show_main_asked, startup::quit_asked),
         instance::Start::Unknown => {}
     }
     // Opened directly (not by the .bat) with a newer version on GitHub: the
@@ -66,7 +66,7 @@ fn main() {
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } if startup::tray_up() => {
                     api.prevent_close();
-                    let _ = window.emit_to("main", startup::CLOSE_ASKED_EVENT, ());
+                    startup::ask_to_close(window.app_handle());
                 }
                 tauri::WindowEvent::Destroyed => window.app_handle().exit(0),
                 _ => {}
@@ -99,6 +99,7 @@ fn main() {
             // Connection log (conexao.log), for "it doesn't connect" reports.
             if let Ok(dir) = app.path().app_log_dir() {
                 net::set_log_dir(dir);
+                std::thread::spawn(self_update::log_failed_update);
             }
             // Whatever the log and screenshot readers tell this window also
             // goes to a linked second PC (link.rs), when there is one.
@@ -181,6 +182,7 @@ fn main() {
             startup::startup_in_tray,
             startup::main_to_tray,
             startup::app_quit,
+            startup::close_heard,
             perf::webview_memory,
         ])
         .run(tauri::generate_context!())

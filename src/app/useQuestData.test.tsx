@@ -153,7 +153,7 @@ describe('useQuestData', () => {
     api.getTasks.mockRejectedValueOnce(new Error('offline'));
     await act(() => out.refresh());
 
-    expect(onRefreshError).toHaveBeenCalledWith('offline');
+    expect(onRefreshError).toHaveBeenCalledWith('errors.refreshFailed');
     expect(out.error).toBeNull();
     expect(out.tasks.map((x) => x.id)).toEqual(['a', 'b']);
   });
@@ -204,7 +204,7 @@ describe('useQuestData', () => {
   it('with no list at all, the error stays until a later load brings one', async () => {
     api.getTasks.mockRejectedValueOnce(new Error('every tier is empty'));
     await mount();
-    expect(out.error).toBe('every tier is empty');
+    expect(out.error).toBe('errors.failedToLoadQuestData');
     expect(out.questState).toBeNull();
 
     later(TASKS_RETRY_MS);

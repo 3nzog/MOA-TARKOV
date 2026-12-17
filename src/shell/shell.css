@@ -626,3 +626,15 @@
   .titlebar__update::after,
   .raid-pill__dot { animation: none; }
 }
+
+/* The close question: "remember my choice" under the sentence. */
+.close-ask__remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: var(--fs-caption);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.close-ask__remember input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }

@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next";
 import { Modal, Button, Kbd, Spinner, Toggle, Slider, Select } from "../ui";
 import { SUPPORTED_LANGS, LANG_LABELS, changeLang, type Lang } from "../i18n";
 import type { RailSide } from "../app/useSettings";
+import { folderError } from "../services/eftFolder";
 import "./onboarding.css";
 
 export const ONBOARDED_KEY = "tc_onboarded_v1";
@@ -105,10 +106,10 @@ export default function Onboarding({
       setLogsDir(dir);
       setFolderErr(null);
     } catch (e: unknown) {
-      setFolderErr(e instanceof Error ? e.message : String(e));
+      setFolderErr(folderError(e, t) ?? String(e));
       setLogsDir(null);
     }
-  }, []);
+  }, [t]);
 
   // Fetch the EFT install/log status from the Tauri backend on mount; the result
   // drives install/error state as it resolves (external-system sync).
@@ -131,7 +132,7 @@ export default function Onboarding({
       setLogsDir(dir);
       setFolderErr(null);
     } catch (e: unknown) {
-      setFolderErr(e instanceof Error ? e.message : String(e));
+      setFolderErr(folderError(e, t) ?? String(e));
       setLogsDir(null);
     } finally {
       setBusy(false);
@@ -148,12 +149,12 @@ export default function Onboarding({
       setLogsDir(dir);
       setFolderErr(null);
     } catch (e: unknown) {
-      setFolderErr(e instanceof Error ? e.message : String(e));
+      setFolderErr(folderError(e, t) ?? String(e));
       setLogsDir(null);
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [t]);
 
   const finish = useCallback(() => {
     localStorage.setItem(ONBOARDED_KEY, "1");

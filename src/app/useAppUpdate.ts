@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
-import { checkForUpdate, applyUpdate, type AvailableUpdate } from '../services/updater';
+import { checkForUpdate, applyUpdate, updateMessage, type AvailableUpdate } from '../services/updater';
+import type { Notify } from '../ui';
 
 /** Checked again while the app stays open, so a long session still learns of a new version. */
 const RECHECK_MS = 60 * 60_000;
@@ -27,7 +28,7 @@ export function updateLabel(u: AvailableUpdate, t: (key: string, opts?: Record<s
 }
 
 // The running version and the self-update. Both no-op outside Tauri.
-export function useAppUpdate(notify: (message: string) => void) {
+export function useAppUpdate(notify: Notify) {
   const { t } = useTranslation();
   const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null);
   const [updating, setUpdating] = useState(false);
@@ -41,13 +42,13 @@ export function useAppUpdate(notify: (message: string) => void) {
   useEffect(() => {
     let alive = true;
     const run = () =>
-      void checkForUpdate().then((u) => {
-        if (!alive || !u) return;
-        setAvailableUpdate(u);
-        // Said once: the button stays on the side bar.
+      void checkForUpdate().then((c) => {
+        if (!alive || c.state !== 'available') return;
+        setAvailableUpdate(c.update);
+        // Said once: the button stays in the title bar.
         if (!told.current) {
           told.current = true;
-          notify(u.kind === 'source' ? t('settings.sourceUpdateFound', { count: u.count }) : t('settings.updateAvailable', { version: u.version }));
+          notify(updateMessage(c.update, t), { variant: c.update.kind === 'source' && c.update.failed ? 'warn' : 'info' });
         }
       });
     run();
@@ -84,17 +85,19 @@ export function useAppUpdate(notify: (message: string) => void) {
       availableUpdate.kind === 'source'
         ? t('settings.sourceUpdating')
         : t('settings.downloadingUpdate', { version: availableUpdate.version }),
+      { key: 'update' },
     );
     try {
       await applyUpdate(availableUpdate, ({ downloaded, total }) => {
         if (total && availableUpdate.kind === 'release') {
           const pct = Math.round((downloaded / total) * 100);
-          notify(t('settings.downloadingUpdateProgress', { version: availableUpdate.version, pct }));
+          notify(t('settings.downloadingUpdateProgress', { version: availableUpdate.version, pct }), { key: 'update' });
         }
       });
       // The app restarts (or closes for the .bat); code below only runs on failure.
     } catch (err) {
-      notify(err instanceof Error ? err.message : t('errors.updateFailed'));
+      console.warn('[updater] update failed:', err);
+      notify(t('errors.updateFailed'), { key: 'update', variant: 'error' });
       setUpdating(false);
     }
   }, [availableUpdate, notify, t]);

@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { getVersion } from '@tauri-apps/api/app';
-import { checkForUpdate, applyUpdate, type AvailableUpdate } from '../services/updater';
+import { checkForUpdate, applyUpdate, updateMessage, type AvailableUpdate } from '../services/updater';
+import { folderError } from '../services/eftFolder';
 import { useTranslation } from 'react-i18next';
 import { Segmented, Modal, Button, HelpTip, SectionLabel, Toggle, Slider, Select } from '../ui';
 import { SUPPORTED_LANGS, LANG_LABELS, changeLang, type Lang } from '../i18n';
@@ -83,6 +84,7 @@ export default function SettingsModal({
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [appVersion, setAppVersion] = useState<string | null>(null);
+  const [commit, setCommit] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [foundUpdate, setFoundUpdate] = useState<AvailableUpdate | null>(null);
@@ -105,18 +107,21 @@ export default function SettingsModal({
         }
       } catch (e: unknown) {
         if (!cancelled) {
-          setResolveError(e instanceof Error ? e.message : String(e));
+          setResolveError(folderError(e, t) ?? String(e));
           setResolvedLogsDir(null);
         }
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     let cancelled = false;
     void getVersion()
       .then((v) => { if (!cancelled) setAppVersion(v); })
+      .catch(() => { /* outside Tauri */ });
+    void invoke<string | null>('source_commit')
+      .then((c) => { if (!cancelled) setCommit(c); })
       .catch(() => { /* outside Tauri */ });
     return () => { cancelled = true; };
   }, []);
@@ -125,14 +130,12 @@ export default function SettingsModal({
     setChecking(true);
     setUpdateMsg(null);
     setFoundUpdate(null);
-    const u = await checkForUpdate();
-    if (u) {
-      setFoundUpdate(u);
-      setUpdateMsg(
-        u.kind === 'source' ? t('settings.sourceUpdateFound', { count: u.count }) : t('settings.updateAvailable', { version: u.version }),
-      );
+    const c = await checkForUpdate();
+    if (c.state === 'available') {
+      setFoundUpdate(c.update);
+      setUpdateMsg(updateMessage(c.update, t));
     } else {
-      setUpdateMsg(t('settings.upToDate'));
+      setUpdateMsg(t(c.state === 'upToDate' ? 'settings.upToDate' : 'settings.updateOffline'));
     }
     setChecking(false);
   }, [t]);
@@ -153,7 +156,8 @@ export default function SettingsModal({
       });
       // relaunch() restarts the app; only reached on failure.
     } catch (e) {
-      setUpdateMsg(e instanceof Error ? e.message : t('errors.updateFailed'));
+      console.warn('[updater] update failed:', e);
+      setUpdateMsg(t('errors.updateFailed'));
       setInstalling(false);
     }
   }, [foundUpdate, t]);
@@ -169,15 +173,14 @@ export default function SettingsModal({
         setStatusMsg(msg);
         onChanged?.(resolvedDir);
       } catch (e: unknown) {
-        const err = e instanceof Error ? e.message : String(e);
-        setResolveError(err);
+        setResolveError(folderError(e, t) ?? String(e));
         setResolvedLogsDir(null);
         setStatusMsg(null);
       } finally {
         setBusy(false);
       }
     },
-    [onChanged],
+    [onChanged, t],
   );
 
   const handleChangeFolder = useCallback(async () => {
@@ -369,7 +372,7 @@ export default function SettingsModal({
           {tab === 'about' && (
             <div className="settings-body">
         <SectionLabel>{t('settings.appUpdates')}</SectionLabel>
-        <p className="muted">{t('settings.currentVersion', { version: appVersion ?? '—' })}</p>
+        <p className="muted">{t('settings.currentVersion', { version: [appVersion ?? '—', commit?.slice(0, 7)].filter(Boolean).join(' · ') })}</p>
         <div className="modal-actions">
           <Button onClick={handleCheckUpdate} loading={checking} disabled={installing}>
             {t('settings.checkForUpdates')}

@@ -324,17 +324,34 @@
       "sniperCone": "Cono de puntería probable",
       "sniperConeHint": "Muestra también hacia dónde apunta probablemente, estimado por las extracciones, el botín y los spawns cercanos. Es una estimación: el juego no lo informa."
     },
-    "sourceUpdateFound_one": "Nueva versión en GitHub ({{count}} cambio). Haz clic en la flecha verde de la barra lateral para actualizar.",
-    "sourceUpdateFound_other": "Nueva versión en GitHub ({{count}} cambios). Haz clic en la flecha verde de la barra lateral para actualizar.",
-    "sourceUpdating": "Abriendo el actualizador: MoA se cierra y vuelve con la nueva versión."
+    "sourceUpdateFound_one": "Nueva versión en GitHub ({{count}} cambio). Haz clic en el botón junto a minimizar para actualizar.",
+    "sourceUpdateFound_other": "Nueva versión en GitHub ({{count}} cambios). Haz clic en el botón junto a minimizar para actualizar.",
+    "sourceUpdating": "MoA se cerrará y volverá actualizado. Compilar la nueva versión tarda de 2 a 10 minutos: deja abierta la ventana negra.",
+    "updateOffline": "Ahora no se pudo contactar con GitHub, así que puede haber una versión nueva. Revisa tu internet e inténtalo de nuevo.",
+    "buildFailed": {
+      "disk": "La nueva versión no cupo en el disco, así que sigue la anterior. Libera unos 5 GB y actualiza de nuevo.",
+      "memory": "Faltó memoria para compilar la nueva versión, así que sigue la anterior. Cierra el juego y el navegador y actualiza de nuevo.",
+      "blocked": "Windows o el antivirus bloqueó el compilador, así que sigue la versión anterior. Mira el Historial de protección en Seguridad de Windows.",
+      "sdk": "Falta el SDK de Windows, así que sigue la versión anterior. En Visual Studio Installer, marca Desarrollo para el escritorio con C++ y actualiza de nuevo.",
+      "busy": "El antivirus u OneDrive estaba usando un archivo, así que sigue la versión anterior. Actualiza de nuevo en un momento.",
+      "network": "Se cortó internet durante la actualización, así que sigue la versión anterior. Actualiza de nuevo.",
+      "other": "La nueva versión no compiló en este PC, así que sigue la anterior. Envía el registro del lanzador a quien te ayude."
+    }
   },
   "errors": {
     "failedToLoadQuestData": "No se pudieron cargar los datos de misiones",
-    "refreshFailed": "Error al actualizar",
-    "updateFailed": "Error en la actualización",
+    "refreshFailed": "Ahora no se pudo contactar con tarkov.dev. Lo que está en pantalla sigue valiendo.",
+    "updateFailed": "La actualización no empezó. Abre MoA con el acceso directo Abrir Tarkov MoA para actualizar.",
     "replayFailed": "Error al reprocesar",
     "squadServerOffline": "No se pudo conectar con el servidor de la escuadra — puede estar fuera de línea. Revisa tu conexión e inténtalo de nuevo.",
-    "squadUnreachable": "No se pudo conectar con la escuadra. Verifica el código y tu conexión, e inténtalo de nuevo."
+    "squadUnreachable": "No se pudo conectar con la escuadra. Verifica el código y tu conexión, e inténtalo de nuevo.",
+    "folder": {
+      "logs-not-found": "No se encontró sola la carpeta de Tarkov. Elígela abajo.",
+      "root-missing": "Esa carpeta ya no existe. Elige de nuevo la carpeta del juego.",
+      "root-without-logs": "Esa carpeta no tiene una carpeta Logs dentro. Elige la que tiene EscapeFromTarkov.exe.",
+      "root-no-game-logs": "No hay registros del juego en esa carpeta. Elige la que tiene EscapeFromTarkov.exe, no la del launcher.",
+      "save-failed": "No se pudo guardar la carpeta. Inténtalo de nuevo."
+    }
   },
   "squad": {
     "name": "Nombre",
@@ -916,7 +933,8 @@
       "body": "Cerrar termina todas las conexiones: grupo, PC vinculado y móvil. Minimizado, se queda en la bandeja (junto al reloj de Windows) y sigue conectado.",
       "tray": "Minimizar",
       "quit": "Cerrar",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "remember": "Recordar mi elección"
     }
   },
   "wipe": {
@@ -1475,7 +1493,14 @@
     "showOnGame": "Abrir cuando se abra Tarkov",
     "showOnGameHint": "La ventana aparece sola cuando se abre Tarkov. En un segundo PC vinculado al PC del juego también aparece, así que las dos pantallas se abren juntas.",
     "gameLaunched": "Tarkov se abrió",
-    "failed": "No se pudo cambiar: {{error}}"
+    "failed": "No se pudo cambiar: {{error}}",
+    "onClose": "Al cerrar la ventana",
+    "onCloseHint": "Minimizado, MoA espera en la bandeja (junto al reloj de Windows) y mantiene conectados el grupo, el PC vinculado y el móvil. Cerrado, todo se desconecta.",
+    "onCloseChoice": {
+      "ask": "Preguntar",
+      "tray": "Minimizar",
+      "quit": "Cerrar"
+    }
   },
   "scav": {
     "title": "Scav",

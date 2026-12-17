@@ -339,18 +339,25 @@
 @keyframes ui-fade-in { from { opacity: 0; } }
 @keyframes ui-pop { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
 
-/* ----------------------------------------------------------------- Toast -- */
+/* ---------------------------------------------------------------- Toasts -- */
 /* Bottom corner of the map side, away from the chrome (App.tsx writes
-   data-rail-side on .app-container). */
-.ui-toast {
+   data-rail-side on .app-container). The newest is the one below. */
+.ui-toasts {
   position: fixed;
   bottom: 20px;
   right: 20px;
   z-index: var(--z-toast);
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, 100vw - 40px);
+  pointer-events: none;
+}
+.ui-toast {
+  pointer-events: auto;
+  display: flex;
   align-items: center;
   gap: 10px;
-  width: min(360px, 100vw - 40px);
   min-height: 44px;
   padding: 10px 12px;
   background: var(--surface-overlay);
@@ -363,10 +370,11 @@
   color: var(--text);
   animation: ui-toast-in var(--dur-slow) var(--ease-out) backwards;
 }
-.app-container[data-rail-side='right'] .ui-toast { right: auto; left: 20px; }
+.app-container[data-rail-side='right'] .ui-toasts { right: auto; left: 20px; }
 :root[data-theme='light'] .ui-toast { box-shadow: var(--elev-2); }
 .ui-toast__icon { flex: 0 0 auto; font-size: 16px; line-height: 0; color: var(--info); }
 .ui-toast--success .ui-toast__icon { color: var(--success); }
+.ui-toast--error { border-color: color-mix(in srgb, var(--danger) 45%, var(--border-strong)); }
 .ui-toast--error .ui-toast__icon { color: var(--danger); }
 .ui-toast--warn .ui-toast__icon { color: var(--warn); }
 .ui-toast__msg { flex: 1; min-width: 0; }

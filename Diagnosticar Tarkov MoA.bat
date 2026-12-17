@@ -293,15 +293,17 @@ if (Test-Path -LiteralPath $Exe) {
   $exeAt = (Get-Item -LiteralPath $Exe).LastWriteTime
   $headAt = $null
   if ($haveGit -and (Test-Path -LiteralPath (Join-Path $Dest '.git'))) {
-    $iso = (& git -C $Dest log -1 --format=%cI 2>$null | Out-String).Trim()
+    # The last commit with code in it: the game's data changes every day.
+    $iso = (& git -C $Dest log -1 --format=%cI -- . ':(exclude)data' 2>$null | Out-String).Trim()
     if ($iso) { $headAt = [datetime]::Parse($iso) }
   }
   if ($Updated -or ($headAt -and $exeAt -lt $headAt)) {
     [void](Close-MoA-In $Dest)
     try {
-      Remove-Item -LiteralPath $Exe -Force -ErrorAction Stop
-      Item FIX ('O .exe era de uma versao antiga (' + $exeAt.ToString('dd/MM HH:mm') + '): apagado') 'O Abrir Tarkov MoA.bat compila o novo; a versao antiga nao tem mais como abrir.'
-    } catch { Item FAIL 'O .exe antigo nao deu para apagar' 'Feche o Tarkov MoA e rode de novo.' }
+      # Set aside under the launcher's own name: it comes back if the new one does not build.
+      Move-Item -LiteralPath $Exe -Destination (Join-Path (Split-Path $Exe) 'tarkov-companion.anterior.exe') -Force -ErrorAction Stop
+      Item FIX ('O .exe era de uma versao antiga (' + $exeAt.ToString('dd/MM HH:mm') + '): guardado') 'O Abrir Tarkov MoA.bat compila o novo; o antigo so volta se a compilacao falhar.'
+    } catch { Item FAIL 'O .exe antigo nao deu para tirar do lugar' 'Feche o Tarkov MoA e rode de novo.' }
   } else {
     Item OK ('O .exe ja e da versao atual (' + $exeAt.ToString('dd/MM HH:mm') + ')')
   }

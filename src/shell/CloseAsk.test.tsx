@@ -17,6 +17,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 
 import CloseAsk from './CloseAsk';
+import { closeChoice, setCloseChoice } from '../app/closeChoice';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,6 +27,7 @@ describe('the close question', () => {
   beforeEach(async () => {
     (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
     invoke.mockClear();
+    localStorage.clear();
     host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
@@ -50,7 +52,8 @@ describe('the close question', () => {
   it('minimize hides it in the tray, close ends the app, cancel does neither', async () => {
     await act(async () => fire?.());
     await act(async () => button('titlebar.closeAsk.cancel')!.click());
-    expect(invoke).not.toHaveBeenCalled();
+    // Only "I heard it": without it, Rust puts the window in the tray by itself.
+    expect(invoke.mock.calls).toEqual([['close_heard']]);
     expect(button('titlebar.closeAsk.quit')).toBeUndefined();
 
     await act(async () => fire?.());
@@ -60,5 +63,23 @@ describe('the close question', () => {
     await act(async () => fire?.());
     await act(async () => button('titlebar.closeAsk.quit')!.click());
     expect(invoke).toHaveBeenLastCalledWith('app_quit');
+    expect(closeChoice()).toBe('ask');
+  });
+
+  it('a remembered choice is done without asking, until it is taken back', async () => {
+    await act(async () => fire?.());
+    await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await act(async () => button('titlebar.closeAsk.tray')!.click());
+    expect(closeChoice()).toBe('tray');
+
+    invoke.mockClear();
+    await act(async () => fire?.());
+    expect(invoke.mock.calls).toEqual([['close_heard'], ['main_to_tray']]);
+    expect(document.body.textContent).not.toContain('titlebar.closeAsk.title');
+
+    setCloseChoice('ask');
+    await act(async () => fire?.());
+    expect(document.body.textContent).toContain('titlebar.closeAsk.title');
+    expect(document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
   });
 });

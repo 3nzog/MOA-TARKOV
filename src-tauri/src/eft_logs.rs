@@ -68,7 +68,7 @@ pub fn find_logs_dir() -> Result<PathBuf, String> {
         }
     }
 
-    Err("EFT logs directory not found".into())
+    Err("logs-not-found".into())
 }
 
 #[tauri::command]

@@ -1,23 +1,25 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-export interface SegmentedOption {
-  id: string;
+export interface SegmentedOption<T extends string = string> {
+  id: T;
   label: ReactNode;
   /** Optional icon rendered before the label. */
   icon?: ReactNode;
 }
 
-export interface SegmentedProps {
-  options: SegmentedOption[];
-  value: string;
-  onChange: (id: string) => void;
+export interface SegmentedProps<T extends string = string> {
+  options: readonly SegmentedOption<T>[];
+  value: T;
+  onChange: (id: T) => void;
+  /** What is being chosen, for screen readers. */
+  label?: string;
   /** Stretch options evenly to fill the container. */
   fullWidth?: boolean;
   className?: string;
 }
 
 /** Segmented control — a machined thumb slides behind the active option. */
-export default function Segmented({ options, value, onChange, fullWidth, className }: SegmentedProps) {
+export default function Segmented<T extends string = string>({ options, value, onChange, label, fullWidth, className }: SegmentedProps<T>) {
   const ref = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null);
 
@@ -37,6 +39,8 @@ export default function Segmented({ options, value, onChange, fullWidth, classNa
   return (
     <div
       ref={ref}
+      role="group"
+      aria-label={label}
       className={['ui-seg', fullWidth && 'ui-seg--full', className].filter(Boolean).join(' ')}
     >
       {thumb && (

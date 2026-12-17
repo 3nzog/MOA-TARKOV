@@ -324,17 +324,34 @@
       "sniperCone": "可能的瞄准锥",
       "sniperConeHint": "同时显示狙击手可能瞄准的方向，根据周围的撤离点、物资和出生点估计。这是估计：游戏不提供瞄准方向。"
     },
-    "sourceUpdateFound_one": "GitHub 上有新版本（{{count}} 项更改）。点击侧边栏的绿色箭头即可更新。",
-    "sourceUpdateFound_other": "GitHub 上有新版本（{{count}} 项更改）。点击侧边栏的绿色箭头即可更新。",
-    "sourceUpdating": "正在打开更新程序：MoA 会关闭，并以新版本重新打开。"
+    "sourceUpdateFound_one": "GitHub 上有新版本（{{count}} 项更改）。点击最小化旁边的按钮即可更新。",
+    "sourceUpdateFound_other": "GitHub 上有新版本（{{count}} 项更改）。点击最小化旁边的按钮即可更新。",
+    "sourceUpdating": "MoA 会先关闭，更新后再打开。编译新版本需要 2 到 10 分钟：请不要关闭黑色窗口。",
+    "updateOffline": "现在连不上 GitHub，可能有新版本。请检查网络后重试。",
+    "buildFailed": {
+      "disk": "磁盘空间不足，新版本没有装上，仍在运行上一个版本。请腾出约 5 GB 后再更新。",
+      "memory": "内存不足，新版本没有编译成功，仍在运行上一个版本。请关闭游戏和浏览器后再更新。",
+      "blocked": "Windows 或杀毒软件拦截了编译器，仍在运行上一个版本。请查看 Windows 安全中心的保护历史记录。",
+      "sdk": "缺少 Windows SDK，仍在运行上一个版本。请在 Visual Studio Installer 中勾选“使用 C++ 的桌面开发”后再更新。",
+      "busy": "杀毒软件或 OneDrive 占用了文件，仍在运行上一个版本。请稍后再更新。",
+      "network": "更新过程中网络断开，仍在运行上一个版本。请再次更新。",
+      "other": "新版本在这台电脑上编译失败，仍在运行上一个版本。请把启动器日志发给帮你的人。"
+    }
   },
   "errors": {
     "failedToLoadQuestData": "加载任务数据失败",
-    "refreshFailed": "刷新失败",
-    "updateFailed": "更新失败",
+    "refreshFailed": "现在连不上 tarkov.dev。屏幕上的内容仍然有效。",
+    "updateFailed": "更新没有开始。请用 Abrir Tarkov MoA 快捷方式打开 MoA 来更新。",
     "replayFailed": "重新处理失败",
     "squadServerOffline": "无法连接小队服务器 — 它可能离线。请检查网络后重试。",
-    "squadUnreachable": "无法连接到小队。请核对代码和网络后重试。"
+    "squadUnreachable": "无法连接到小队。请核对代码和网络后重试。",
+    "folder": {
+      "logs-not-found": "没有自动找到 Tarkov 文件夹。请在下方选择。",
+      "root-missing": "该文件夹已不存在。请重新选择游戏文件夹。",
+      "root-without-logs": "该文件夹里没有 Logs 文件夹。请选择包含 EscapeFromTarkov.exe 的文件夹。",
+      "root-no-game-logs": "该文件夹里没有游戏日志。请选择包含 EscapeFromTarkov.exe 的文件夹，而不是启动器的文件夹。",
+      "save-failed": "无法保存该文件夹。请重试。"
+    }
   },
   "squad": {
     "name": "名称",
@@ -916,7 +933,8 @@
       "body": "关闭会断开所有连接：小队、已关联的电脑和手机。最小化后它会留在托盘（Windows 时钟旁）并保持连接。",
       "tray": "最小化",
       "quit": "关闭",
-      "cancel": "取消"
+      "cancel": "取消",
+      "remember": "记住我的选择"
     }
   },
   "wipe": {
@@ -1475,7 +1493,14 @@
     "showOnGame": "Tarkov 启动时打开",
     "showOnGameHint": "Tarkov 启动时窗口会自动出现。与游戏电脑连接的第二台电脑也会出现，两个屏幕一起打开。",
     "gameLaunched": "Tarkov 已启动",
-    "failed": "无法更改：{{error}}"
+    "failed": "无法更改：{{error}}",
+    "onClose": "关闭窗口时",
+    "onCloseHint": "最小化后，MoA 会留在托盘（Windows 时钟旁边），队伍、已连接的电脑和手机都保持连接。关闭后全部断开。",
+    "onCloseChoice": {
+      "ask": "询问",
+      "tray": "最小化",
+      "quit": "关闭"
+    }
   },
   "scav": {
     "title": "Scav",

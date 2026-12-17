@@ -112,6 +112,7 @@ set "GITAUTH=-c credential.helper= -c credential.helper=manager"
 
 rem ---- 2. Baixar ou atualizar -------------------------------------------------------
 set "GLOG=%TEMP%\TarkovMoA-git.log"
+set "OLDDEST="
 rem  Asked by the opening, when the installed folder would not update: a fresh one.
 if defined MOA_REPAIR (
   set "MOA_REPAIR="
@@ -129,8 +130,10 @@ if exist "%DEST%\" (
 
 call :section "2/4" "Baixando o Tarkov MoA"
 call :run "Baixando do GitHub"
-git %GITAUTH% clone "%REPO%" "%DEST%" >>"%LOG%" 2>&1
-if errorlevel 1 goto :i_clone_failed
+git %GITAUTH% clone "%REPO%" "%DEST%" > "%GLOG%" 2>&1
+set "CLONEERR=%errorlevel%"
+type "%GLOG%" >>"%LOG%" 2>nul
+if not "%CLONEERR%"=="0" goto :i_clone_failed
 call :ok "Baixado"
 goto :i_shortcut
 
@@ -201,13 +204,26 @@ if /i not "%NOWHEAD%"=="%NEWHEAD%" goto :i_update_failed
 call :ok "Atualizado para a versão mais nova"
 goto :i_shortcut
 
-rem  O fetch falhou: login vencido/de outra conta, sem acesso, ou sem internet.
+rem  O fetch falhou: login vencido/de outra conta, sem acesso, sem internet, ou
+rem  outro Git mexendo na pasta agora. So o que sobra e defeito da pasta.
 :i_update_fetch_failed
 call :git_error "%GLOG%"
+call :auth_error "%GLOG%"
+if not errorlevel 1 goto :i_login
 call :net_error "%GLOG%"
 if not errorlevel 1 goto :i_no_network
-call :auth_error "%GLOG%"
+call :lock_error "%GLOG%"
 if errorlevel 1 goto :i_update_failed
+if defined LOCKRETRY (
+  set "MOA_NOUPDATE=Outro programa está usando a pasta do Tarkov MoA agora."
+  set "MOA_NOUPDATE2=Feche o que estiver usando ela e abra de novo."
+  goto :i_shortcut
+)
+set "LOCKRETRY=1"
+call :clear_locks "%DEST%"
+goto :i_update_fetch
+
+:i_login
 if defined LOGINRETRY goto :i_no_access
 set "LOGINRETRY=1"
 call :warn "O GitHub não aceitou o login salvo neste PC"
@@ -216,9 +232,18 @@ call :note "SUA conta, a que foi convidada para o repositório do Tarkov MoA."
 (echo protocol=https& echo host=github.com) | git %GITAUTH% credential reject >>"%LOG%" 2>&1
 goto :i_update_fetch
 
+rem  Already installed: without GitHub, the version that is there opens.
 :i_no_network
+call :net_reason "%GLOG%"
+if exist "%DEST%\package.json" (
+  call :warn "Sem conexão com o GitHub"
+  set "MOA_NOUPDATE=Sem conexão com o GitHub agora."
+  set "MOA_NOUPDATE2=%NETHINT%"
+  goto :i_shortcut
+)
 call :err_head "Sem conexão com o GitHub"
-call :err "Confira a internet e rode o Abrir Tarkov MoA.bat de novo."
+call :err "%NETHINT%"
+call :err "Depois rode o Abrir Tarkov MoA.bat de novo."
 goto :i_stop
 
 :i_no_access
@@ -248,7 +273,7 @@ call :ok "Instalação pronta"
 call :note "Na primeira vez o programa instala o que falta e compila; leva alguns minutos."
 timeout /t 2 >nul 2>&1
 rem  A copia instalada (a mais nova, recem baixada) segue: requisitos, compilar e abrir.
-if not defined MOA_TESTE call "%DEST%\Abrir Tarkov MoA.bat" --atualizado
+call "%DEST%\Abrir Tarkov MoA.bat" --atualizado
 rem  This file came from outside (Downloads, a message): its job is done, the
 rem  installed copy and its shortcut take over, so it deletes itself. Not a
 rem  copy in %TEMP% (its caller deletes it) nor the installed one.
@@ -323,7 +348,10 @@ call :banner
 
 if not exist "package.json" goto :no_project
 
-call :refresh_path
+call :path_and_others
+rem  Duas janelas destas na mesma pasta se atrapalham (o Git e o compilador de
+rem  uma travam os da outra): a segunda espera a primeira terminar.
+if defined OTHERS call :wait_others
 
 rem ---- 1. Atualizar pelo Git ------------------------------------------------------
 rem  Se esta pasta veio do GitHub (tem .git), baixa a versao mais nova antes de
@@ -338,6 +366,15 @@ call :section "1/4" "Atualização"
 call :note "Pasta: %CD%"
 set "NOUPDATE="
 set "NOUPDATE2="
+rem  The install could not update and says why: this opens what is there.
+if defined MOA_NOUPDATE (
+  set "NOUPDATE=%MOA_NOUPDATE%"
+  set "NOUPDATE2=%MOA_NOUPDATE2%"
+  set "MOA_NOUPDATE="
+  set "MOA_NOUPDATE2="
+  call :warn "Sem atualizar desta vez"
+  goto :updated
+)
 if /i "%~1"=="--atualizado" (
   call :ok "Atualizado para a versão mais nova"
   goto :updated
@@ -424,29 +461,52 @@ rem  este arquivo no meio da atualizacao nao atrapalha o que vem depois.
 )
 if defined APPLYFAIL (
   call :git_error "%GITLOG%"
-  goto :update_broken
+  goto :apply_failed
 )
 goto :updated
 
 :update_fetch_failed
 rem  Diz o motivo pelo que o Git respondeu (o registro completo fica no log).
+rem  A conexao (internet fora, antivirus ou proxy no meio, GitHub com defeito)
+rem  nunca e motivo para trocar a pasta: abre a versao que esta nela.
 call :git_error "%GITLOG%"
+call :auth_error "%GITLOG%"
+if not errorlevel 1 goto :update_login
 call :net_error "%GITLOG%"
 if not errorlevel 1 (
-  set "NOUPDATE=Sem conexão com o GitHub agora."
-  set "NOUPDATE2=Confira a internet e abra de novo."
+  call :net_reason "%GITLOG%"
   call :warn "Sem conexão com o GitHub"
-  goto :updated
+  goto :update_offline
 )
-call :auth_error "%GITLOG%"
+:apply_failed
+call :lock_error "%GITLOG%"
 if errorlevel 1 goto :update_broken
+rem  Outro Git mexendo na pasta, ou uma trava que sobrou de um que caiu.
+if not defined LOCKRETRY (
+  set "LOCKRETRY=1"
+  set "APPLYFAIL="
+  call :clear_locks "%CD%"
+  > "%GITLOG%" echo Tarkov MoA - de novo - %TIME%
+  goto :update_fetch
+)
+set "NOUPDATE=Outro programa está usando a pasta do Tarkov MoA agora."
+set "NOUPDATE2=Feche o que estiver usando ela e abra de novo."
+call :warn "A pasta está em uso por outro programa"
+goto :updated
+:update_offline
+set "NOUPDATE=Sem conexão com o GitHub agora."
+set "NOUPDATE2=%NETHINT%"
+goto :updated
+
+:update_login
 rem  Login salvo vencido ou de outra conta: apaga e pede para entrar de novo, uma vez.
 if not defined LOGINRETRY (
   set "LOGINRETRY=1"
   call :warn "O GitHub não aceitou o login salvo neste PC"
   call :note "Vai abrir a janela de login do GitHub: entre com a SUA conta,"
   call :note "a que foi convidada para o repositório do Tarkov MoA."
-  (echo protocol=https& echo host=github.com) | git -c credential.helper= -c credential.helper=manager credential reject >>"%GITLOG%" 2>&1
+  (echo protocol=https& echo host=github.com) | git -c credential.helper= -c credential.helper=manager credential reject >nul 2>&1
+  > "%GITLOG%" echo Tarkov MoA - de novo - %TIME%
   goto :update_fetch
 )
 set "NOUPDATE=O GitHub não deixou esta conta baixar o Tarkov MoA."
@@ -456,9 +516,9 @@ goto :updated
 
 rem  Not the network, not GitHub: something in this folder (files held by
 rem  OneDrive or an antivirus, a damaged Git folder...). The installed copy is
-rem  replaced by a fresh one (the old one is kept aside, nothing is deleted;
-rem  what the app remembers lives in Windows, not in this folder). A folder of
-rem  one's own (not the install) only says why.
+rem  replaced by a fresh one, downloaded beside it first (the old one is kept
+rem  aside, nothing is deleted; what the app remembers lives in Windows, not in
+rem  this folder). A folder of one's own (not the install) only says why.
 :update_broken
 call :is_install_dir
 if errorlevel 1 goto :update_broken_say
@@ -573,7 +633,10 @@ rem  dados do jogo (data\snapshot) nao contam: mudam todo dia e o programa os
 rem  baixa sozinho (src\api\snapshotFiles.ts).
 call :section "3/4" "Preparando o programa"
 set "EXE=src-tauri\target\release\tarkov-companion.exe"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$exe = Get-Item -LiteralPath '%EXE%' -ErrorAction SilentlyContinue; if (-not $exe) { exit 1 }; $t = $exe.LastWriteTimeUtc; $dirs = 'src','shared','src-tauri\src','src-tauri\capabilities','src-tauri\icons','public'; $files = 'package.json','package-lock.json','index.html','vite.config.ts','src-tauri\Cargo.toml','src-tauri\Cargo.lock','src-tauri\tauri.conf.json','scripts\tarkovtracker-key.ps1','scripts\party-firewall.ps1'; $all = @(Get-ChildItem -LiteralPath $dirs -Recurse -File -ErrorAction SilentlyContinue) + @(Get-Item -LiteralPath $files -ErrorAction SilentlyContinue); if ($all | Where-Object { $_.LastWriteTimeUtc -gt $t } | Select-Object -First 1) { exit 1 }; exit 0"
+rem  Which version did not build on this PC, for the app (self_update.rs): it
+rem  does not try that one again by itself.
+set "FAILNOTE=src-tauri\target\release\moa-build-failed.txt"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$exe = Get-Item -LiteralPath '%EXE%' -ErrorAction SilentlyContinue; if (-not $exe) { exit 1 }; $t = $exe.LastWriteTimeUtc; $dirs = 'src','shared','src-tauri\src','src-tauri\capabilities','src-tauri\icons','public'; $files = 'package.json','package-lock.json','index.html','vite.config.ts','src-tauri\Cargo.toml','src-tauri\Cargo.lock','src-tauri\tauri.conf.json','src-tauri\build.rs','tsconfig.json','tsconfig.app.json','scripts\tarkovtracker-key.ps1','scripts\party-firewall.ps1'; $all = @(Get-ChildItem -LiteralPath $dirs -Recurse -File -ErrorAction SilentlyContinue) + @(Get-Item -LiteralPath $files -ErrorAction SilentlyContinue); if ($all | Where-Object { $_.LastWriteTimeUtc -gt $t } | Select-Object -First 1) { exit 1 }; exit 0"
 if not errorlevel 1 (
   call :ok "Já compilado" "nada mudou desde a última vez"
   rem  Started by the app to update quietly: it is closing now; wait for it,
@@ -587,16 +650,37 @@ if not errorlevel 1 (
   goto :launch
 )
 
+rem  Com o Tarkov aberto, compilar tiraria processador do jogo: abre a versao que
+rem  esta aqui, e a nova fica para a proxima vez (o programa tambem se atualiza
+rem  sozinho com o jogo fechado). A nao ser que a pessoa tenha clicado em
+rem  atualizar (MOA_UPDATE_NOW) ou nao haja versao nenhuma.
+if defined MOA_UPDATE_NOW goto :build
+if not exist "%EXE%" goto :build
+tasklist /fi "imagename eq EscapeFromTarkov.exe" /nh 2>nul | find /i "EscapeFromTarkov.exe" >nul
+if errorlevel 1 goto :build
+call :note "O Tarkov está aberto: a versão nova é instalada quando você fechar o jogo."
+tasklist /fi "imagename eq tarkov-companion.exe" 2>nul | find /i "tarkov-companion.exe" >nul
+if not errorlevel 1 goto :already_open
+goto :launch
+
+:build
 rem  Precisa recompilar e o MoA esta aberto: ele segura o .exe, entao fecha
 rem  (o que voce marcou ja esta salvo) e abre a versao nova no fim.
 call :close_moa "%CD%" "Fechando o MoA aberto para instalar a versão nova"
-rem  The old version goes before the new one is built: nothing (a shortcut or a
-rem  pinned icon that opens the .exe directly) can open it any more.
+rem  The old version steps aside while the new one is built (no shortcut can
+rem  open it by mistake) and comes back if the build fails: there is always a
+rem  MoA to open. A copy, not a rename: the compiler's own copy is the same file
+rem  (a hard link) and it writes over it.
+set "OLDEXE=src-tauri\target\release\tarkov-companion.anterior.exe"
+if exist "%EXE%" copy /y "%EXE%" "%OLDEXE%" >nul 2>&1
 if exist "%EXE%" del /f /q "%EXE%" >nul 2>&1
+rem  What npm and the compiler say goes to the screen and to this file.
+set "BLOG=%TEMP%\TarkovMoA-compilacao.log"
+type nul > "%BLOG%"
 
 call :run "Baixando e conferindo as dependências (npm)"
 echo %DIM%
-call npm install --no-audit --no-fund
+call :logged "npm install --no-audit --no-fund"
 set "NPMERR=%errorlevel%"
 echo %R%
 if not "%NPMERR%"=="0" goto :npm_failed
@@ -609,7 +693,7 @@ rem  RC is the path of the resource compiler to Rust (RC.EXE): a leftover RC
 rem  that is not a file (a .bat that kept a result in it) fails the build with
 rem  "Are you sure you have RC.EXE in your $PATH". Rust finds it by itself.
 if defined RC if not exist "%RC%" set "RC="
-call npx tauri build --no-bundle
+call :logged "npx tauri build --no-bundle"
 set "BUILDERR=%errorlevel%"
 echo %R%
 if not "%BUILDERR%"=="0" goto :build_failed
@@ -617,6 +701,10 @@ if not exist "%EXE%" goto :build_failed
 rem  The build rewrites Cargo.toml with other line endings: put it back, or the
 rem  next update thinks the folder has changes to keep.
 if exist ".git" git checkout -- src-tauri/Cargo.toml >nul 2>&1
+rem  When only files that end up the same changed, the compiler leaves the .exe
+rem  as it was: dated now, or every opening would build it again.
+pushd "src-tauri\target\release" && copy /b tarkov-companion.exe+,, >nul 2>&1 & popd
+del /f /q "%OLDEXE%" "%FAILNOTE%" >nul 2>&1
 call :ok "Compilado"
 
 rem ---- 4. Abrir (sem terminal) ----------------------------------------------------
@@ -626,15 +714,23 @@ rem  fechava em 2 s e ninguem via o aviso).
 if defined NOUPDATE (
   call :err_head "O Tarkov MoA NÃO foi atualizado"
   call :err "%NOUPDATE%"
-  call :err "%NOUPDATE2%"
+  if defined NOUPDATE2 call :err "%NOUPDATE2%"
   call :err "Pasta: %CD%"
+  call :err "Registro: %LOG%"
   echo   %ERRC%┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%R%
   echo.
   if not defined MOA_NO_WAIT set /p "ANS=  %ACC%›%R%  Aperte Enter para abrir a versão que está instalada: "
 )
 call :section "4/4" "Abrindo"
 call :ok "Tudo pronto"
+rem  MOA_TESTE (tests): nothing opens and no shortcut is touched.
+if defined MOA_TESTE (
+  echo MOA-TESTE ABRIU=[%EXE%] MOTIVO=[%NOUPDATE%] DICA=[%NOUPDATE2%]
+  exit /b 0
+)
 call :start_menu
+rem  The .exe does not write to this log (an update it starts has its own).
+set "MOA_LOG_ON="
 rem  O .exe aberto por aqui nao confere o GitHub de novo (acabou de conferir).
 set "MOA_FROM_LAUNCHER=1"
 rem  A quiet update (the app hidden in the tray, the game closed) reopens it
@@ -651,6 +747,15 @@ timeout /t 2 >nul
 exit /b 0
 
 :already_open
+if defined NOUPDATE (
+  call :warn "%NOUPDATE%"
+  call :note "%NOUPDATE2%"
+)
+if defined MOA_TESTE (
+  echo MOA-TESTE JA-ABERTO MOTIVO=[%NOUPDATE%] DICA=[%NOUPDATE2%]
+  exit /b 0
+)
+set "MOA_LOG_ON="
 echo.
 rem  Aberto e talvez escondido na bandeja (inicia com o Windows): abrir o .exe
 rem  de novo traz a janela dele para a frente (instancia unica, instance.rs).
@@ -661,6 +766,8 @@ if exist "%EXE%" (
 call :ok "O Tarkov MoA já estava aberto" "a janela veio para a frente"
 if exist "%EXE%" call :start_menu
 echo.
+rem  Time to read why there was no update, when there was none.
+if defined NOUPDATE timeout /t 7 >nul
 timeout /t 3 >nul
 exit /b 0
 
@@ -799,13 +906,44 @@ rem  :git_error "<log>" - the last "fatal:" / "error:" line Git wrote, in GITERR
 set "GITERR="
 for /f "usebackq delims=" %%L in (`findstr /i /c:"fatal:" /c:"error:" "%~1" 2^>nul`) do set "GITERR=%%L"
 if not defined GITERR set "GITERR=sem mensagem (veja %~1)"
+rem  Characters cmd would read as commands when it is shown.
+set "GITERR=%GITERR:"='%"
+set "GITERR=%GITERR:&=+%"
+set "GITERR=%GITERR:|=/%"
+set "GITERR=%GITERR:<=(%"
+set "GITERR=%GITERR:>=)%"
 >>"%LOG%" echo Erro do Git: %GITERR%
 exit /b 0
 
-rem  :net_error "<log>" - errorlevel 0 when the Internet or GitHub could not be reached.
+rem  :net_error "<log>" - errorlevel 0 when the trouble is on the way to GitHub
+rem  (no internet, an antivirus or proxy in the middle, GitHub itself), not here.
 :net_error
-findstr /i /c:"Could not resolve host" /c:"timed out" /c:"Failed to connect" /c:"Could not connect" /c:"Connection was reset" /c:"Connection reset" "%~1" >nul 2>&1
+findstr /i /c:"Could not resolve" /c:"timed out" /c:"Timeout" /c:"Failed to connect" /c:"Could not connect" /c:"Couldn't connect" /c:"Connection was" /c:"Connection reset" /c:"Connection refused" /c:"Empty reply" /c:"Recv failure" /c:"Send failure" /c:"SSL" /c:"schannel" /c:"certificate" /c:"proxy" /c:"returned error: 5" /c:"returned error: 429" /c:"RPC failed" /c:"early EOF" /c:"unexpected disconnect" /c:"hung up unexpectedly" /c:"index-pack" /c:"HTTP/2 stream" /c:"unable to access 'http" "%~1" >nul 2>&1
 exit /b %errorlevel%
+
+rem  :net_reason "<log>" - what to do about it, in NETHINT.
+:net_reason
+set "NETHINT=Confira a internet e abra de novo."
+findstr /i /c:"SSL" /c:"schannel" /c:"certificate" "%~1" >nul 2>&1 && set "NETHINT=Um antivírus, proxy ou VPN está no meio da conexão: desligue a verificação HTTPS dele."
+findstr /i /c:"proxy" "%~1" >nul 2>&1 && set "NETHINT=O proxy configurado neste PC não responde: desligue ele e abra de novo."
+findstr /i /c:"returned error: 5" /c:"returned error: 429" "%~1" >nul 2>&1 && set "NETHINT=O GitHub está com problema agora: tente de novo daqui a pouco."
+exit /b 0
+
+rem  :lock_error "<log>" - errorlevel 0 when another Git has the folder (or left its lock).
+:lock_error
+findstr /i /c:"index.lock" /c:".lock': File exists" /c:"cannot lock ref" /c:"Another git process" "%~1" >nul 2>&1
+exit /b %errorlevel%
+
+rem  :clear_locks "<folder>" - waits for the other Git; with none running, a
+rem  lock is what is left of one that crashed, and goes.
+:clear_locks
+call :run "Outro programa está mexendo na pasta: esperando ele terminar"
+ping -n 6 127.0.0.1 >nul
+tasklist /fi "imagename eq git.exe" /nh 2>nul | find /i "git.exe" >nul
+if not errorlevel 1 exit /b 0
+del /f /q "%~1\.git\*.lock" >nul 2>&1
+del /f /q /s "%~1\.git\refs\*.lock" >nul 2>&1
+exit /b 0
 
 rem  :auth_error "<log>" - errorlevel 0 when GitHub refused the login. Only
 rem  GitHub's own words: "Permission denied" on a file is the folder, not GitHub.
@@ -843,7 +981,49 @@ set "KILLDIR=%~1"
 powershell -NoProfile -Command "$d = $env:KILLDIR.TrimEnd('\') + '\'; $p = @(Get-Process tarkov-companion -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }); if ($p.Count -eq 0) { exit 1 }; exit 0" >nul 2>&1
 if errorlevel 1 exit /b 0
 call :run "%~2"
-powershell -NoProfile -Command "$d = $env:KILLDIR.TrimEnd('\') + '\'; $p = @(Get-Process tarkov-companion -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }); foreach ($x in $p) { [void]$x.CloseMainWindow() }; Start-Sleep -Seconds 4; foreach ($x in $p) { if (-not $x.HasExited) { $x.Kill() } }" >>"%LOG%" 2>&1
+rem  It is asked to leave by itself (instance.rs); one that does not know how, or
+rem  does not answer in 4 s, is ended.
+powershell -NoProfile -Command "$d = $env:KILLDIR.TrimEnd('\') + '\'; $p = @(Get-Process tarkov-companion -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) }); try { $c = New-Object Net.Sockets.TcpClient; if ($c.ConnectAsync('127.0.0.1', 8786).Wait(500)) { $b = [Text.Encoding]::UTF8.GetBytes('quit ' + $d + [char]10); $c.GetStream().Write($b, 0, $b.Length); Start-Sleep -Milliseconds 300 }; $c.Close() } catch { }; foreach ($x in $p) { [void]$x.WaitForExit(4000) }; foreach ($x in $p) { if (-not $x.HasExited) { $x.Kill() } }" >>"%LOG%" 2>&1
+exit /b 0
+
+rem  :path_and_others - the PATH from the registry (as :refresh_path) and, in
+rem  OTHERS, the windows already running this same file (their process numbers).
+rem  Both from one PowerShell: starting one takes most of the time.
+:path_and_others
+set "OTHERS="
+for /f "usebackq tokens=1* delims==" %%A in (`powershell -NoProfile -Command "'P=' + [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); $w = @{}; foreach ($x in @(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine,CreationDate)) { $w[[int]$x.ProcessId] = $x }; $up = @(); $i = [int]$PID; $since = Get-Date; while ($w[$i] -and $up -notcontains $i) { $up += $i; if ($w[$i].Name -eq 'cmd.exe') { $since = $w[$i].CreationDate }; $i = [int]$w[$i].ParentProcessId }; $o = @($w.Values | Where-Object { $_.Name -eq 'cmd.exe' -and $up -notcontains [int]$_.ProcessId -and $_.CreationDate -lt $since -and $_.CommandLine -and $_.CommandLine.IndexOf($env:SELF, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | ForEach-Object { $_.ProcessId }); if ($o.Count) { 'O=' + ($o -join ',') }"`) do (
+  if "%%A"=="P" set "PATH=%%B"
+  if "%%A"=="O" set "OTHERS=%%B"
+)
+exit /b 0
+
+rem  :wait_others - until the windows in OTHERS end (15 minutes at most).
+:wait_others
+call :run "O Tarkov MoA já está abrindo em outra janela: esperando ela terminar"
+call :note "Se ela estiver parada num aviso vermelho, feche ela que esta continua."
+powershell -NoProfile -Command "$ids = $env:OTHERS -split ','; for ($n = 0; $n -lt 900 -and (Get-Process -Id $ids -ErrorAction SilentlyContinue); $n++) { Start-Sleep -Seconds 1 }" >nul 2>&1
+exit /b 0
+
+rem  :logged "<command>" - runs it showing what it says and writing it to BLOG
+rem  too, at a priority below everything else (the PC stays usable); errorlevel
+rem  is the command's.
+:logged
+set "MOA_CMD=%~1"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { }; $w = New-Object IO.StreamWriter($env:BLOG, $true, (New-Object Text.UTF8Encoding($false))); cmd /d /c ($env:MOA_CMD + ' 2>&1') | ForEach-Object { $w.WriteLine($_); $w.Flush(); $_ }; $c = $LASTEXITCODE; $w.Close(); exit $c"
+exit /b %errorlevel%
+
+rem  :build_reason - why npm or the compiler failed (WHY) and what to do about
+rem  it (BUILDHINT), from what they wrote in BLOG.
+:build_reason
+set "WHY=other"
+for /f "usebackq delims=" %%L in (`powershell -NoProfile -Command "$t = [IO.File]::ReadAllText($env:BLOG); $k = @(@('disk', 'os error 112|ENOSPC|no space left|not enough space'), @('memory', 'memory allocation|out of memory|LNK1102|os error 1455'), @('blocked', 'os error 4551|os error 225'), @('sdk', 'kernel32\.lib|LNK1181|link\.exe. not found'), @('busy', 'LNK1104|os error 5\)|os error 32\)|EPERM|EBUSY'), @('network', 'ETIMEDOUT|ENOTFOUND|ECONNRESET|EAI_AGAIN|Could not resolve|failed to download|network error')); foreach ($x in $k) { if ($t -match $x[1]) { $x[0]; break } }"`) do set "WHY=%%L"
+set "BUILDHINT=Mande o registro para quem for te ajudar."
+if "%WHY%"=="disk" set "BUILDHINT=O disco está cheio: libere uns 5 GB e abra de novo."
+if "%WHY%"=="memory" set "BUILDHINT=Faltou memória: feche o jogo e o navegador e abra de novo."
+if "%WHY%"=="blocked" set "BUILDHINT=O Windows ou o antivírus bloqueou o compilador (veja o Histórico de proteção)."
+if "%WHY%"=="sdk" set "BUILDHINT=Falta o SDK do Windows: no Visual Studio Installer, marque Desenvolvimento para desktop com C++."
+if "%WHY%"=="busy" set "BUILDHINT=O antivírus ou o OneDrive está segurando um arquivo: espere um pouco e abra de novo."
+if "%WHY%"=="network" set "BUILDHINT=A internet caiu no meio: confira e abra de novo."
 exit /b 0
 
 rem  Recarrega o PATH do registro, para enxergar o que acabou de ser instalado.
@@ -901,13 +1081,29 @@ call :err "Veja a mensagem acima, resolva e rode este arquivo de novo."
 goto :end_pause
 
 :npm_failed
-call :err_head "O npm não conseguiu baixar as dependências"
-call :err "Confira a internet e tente de novo."
-goto :end_pause
+set "FAILED=O npm não conseguiu baixar as dependências"
+goto :build_fell
 
 :build_failed
-call :err_head "A compilação falhou"
-call :err "A mensagem do compilador está logo acima."
+set "FAILED=A versão nova não compilou neste PC"
+
+rem  The version that was here comes back and opens. Without one (the first
+rem  time), only the reason can be shown.
+:build_fell
+>>"%LOG%" type "%BLOG%" 2>nul
+call :build_reason
+set "CODEHEAD="
+for /f "delims=" %%H in ('git log -1 "--format=%%H" -- . ":(exclude)data" 2^>nul') do set "CODEHEAD=%%H"
+if exist "src-tauri\target\release\" >"%FAILNOTE%" echo %CODEHEAD% %WHY%
+if exist "%OLDEXE%" move /y "%OLDEXE%" "%EXE%" >nul 2>&1
+if exist "%EXE%" (
+  set "NOUPDATE=%FAILED%: fica a que você já tinha."
+  set "NOUPDATE2=%BUILDHINT%"
+  goto :launch
+)
+call :err_head "%FAILED%"
+call :err "%BUILDHINT%"
+call :err "Registro: %LOG%"
 goto :end_pause
 
 :end_pause
@@ -941,17 +1137,52 @@ call :err "git-scm.com e rode outra vez."
 goto :i_stop
 
 :i_old_copy
+rem  The new copy is downloaded beside the old one and takes its place only when
+rem  it is whole: when GitHub does not answer, nothing was touched and the
+rem  installed version still opens.
+set "NEWDEST=%DEST% (nova)"
+if exist "%NEWDEST%\" rd /s /q "%NEWDEST%" >nul 2>&1
+call :section "2/4" "Baixando o Tarkov MoA"
+call :run "Baixando uma cópia nova do GitHub"
+git %GITAUTH% clone "%REPO%" "%NEWDEST%" > "%GLOG%" 2>&1
+set "CLONEERR=%errorlevel%"
+type "%GLOG%" >>"%LOG%" 2>nul
+if not "%CLONEERR%"=="0" goto :i_new_copy_failed
+call :ok "Baixado"
 set "OLDDEST=%DEST% (antiga)"
 if exist "%OLDDEST%" set "OLDDEST=%DEST% (antiga %RANDOM%)"
 call :close_moa "%DEST%" "Fechando o Tarkov MoA desta pasta"
 move "%DEST%" "%OLDDEST%" >>"%LOG%" 2>&1
 if errorlevel 1 goto :i_dest_busy
+move "%NEWDEST%" "%DEST%" >>"%LOG%" 2>&1
+if errorlevel 1 (
+  move "%OLDDEST%" "%DEST%" >>"%LOG%" 2>&1
+  goto :i_dest_busy
+)
+rem  What was already downloaded and built comes along: gigabytes, and minutes.
+if exist "%OLDDEST%\node_modules\" move "%OLDDEST%\node_modules" "%DEST%\node_modules" >>"%LOG%" 2>&1
+if exist "%OLDDEST%\src-tauri\target\" move "%OLDDEST%\src-tauri\target" "%DEST%\src-tauri\target" >>"%LOG%" 2>&1
 call :warn "A pasta antiga não se atualizava sozinha"
 call :note "Ela foi guardada como: %OLDDEST%"
 call :note "(pode apagar depois que a nova estiver funcionando)"
-goto :i_fresh_clone
+goto :i_shortcut
+
+:i_new_copy_failed
+if exist "%NEWDEST%\" rd /s /q "%NEWDEST%" >nul 2>&1
+if not exist "%DEST%\Abrir Tarkov MoA.bat" goto :i_clone_failed
+call :git_error "%GLOG%"
+call :net_reason "%GLOG%"
+set "MOA_NOUPDATE=A pasta não se atualiza, e não deu para baixar uma nova do GitHub."
+set "MOA_NOUPDATE2=%NETHINT%"
+goto :i_shortcut
 
 :i_dest_busy
+if exist "%NEWDEST%\" rd /s /q "%NEWDEST%" >nul 2>&1
+if exist "%DEST%\Abrir Tarkov MoA.bat" (
+  set "MOA_NOUPDATE=A pasta do Tarkov MoA está em uso por outro programa."
+  set "MOA_NOUPDATE2=Feche o que estiver usando ela (um Explorador, um antivírus) e abra de novo."
+  goto :i_shortcut
+)
 call :err_head "Já existe uma pasta com outros arquivos"
 call :err "%DEST%"
 call :err "não é do GitHub e não deu para renomear (algum arquivo dela está aberto)."
@@ -959,13 +1190,11 @@ call :err "Feche o que estiver usando essa pasta, ou renomeie ela, e rode de nov
 goto :i_stop
 
 :i_clone_failed
+call :git_error "%GLOG%"
+call :net_reason "%GLOG%"
 call :err_head "Não deu para baixar do GitHub"
-call :err "As causas mais comuns:"
-call :err " · a sua conta do GitHub ainda não foi convidada para o repositório, ou o"
-call :err "   convite não foi aceito (veja o e-mail do GitHub ou github.com/notifications);"
-call :err " · o login do GitHub foi cancelado ou feito com outra conta;"
-call :err " · sem internet."
-call :err "A resposta do GitHub está no log."
+call :err "%NETHINT%"
+call :err "Resposta do GitHub: %GITERR%"
 if exist "%DEST%\" rd "%DEST%" 2>nul
 goto :i_stop
 
@@ -1001,7 +1230,7 @@ echo   %ERRC%┃%R%  %DIM%Tudo o que aconteceu está anotado em:%R%
 echo   %ERRC%┃%R%  %TXT%%LOG%%R%
 echo   %ERRC%┃%R%  %DIM%(abriu no Bloco de Notas: mande ele para quem for te ajudar)%R%
 echo   %ERRC%┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%R%
-start "" notepad "%LOG%"
+if not defined MOA_NO_WAIT start "" notepad "%LOG%"
 :i_stop_wait
 if defined MOA_NO_WAIT exit /b 1
 echo.
