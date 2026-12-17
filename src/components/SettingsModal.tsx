@@ -20,6 +20,7 @@ import ConnectionTest from '../net/ConnectionTest';
 import SoundSettings from '../sound/SoundSettings';
 import { setRoutePrefs, useRoutePrefs } from '../route/routePrefs';
 import StartupSettings from './StartupSettings';
+import BackupSettings from '../backup/BackupSettings';
 import CloudRoster from './CloudRoster';
 import ScavSettings from '../scav/ScavSettings';
 import {
@@ -301,6 +302,7 @@ export default function SettingsModal({
         </div>
 
         <StartupSettings />
+        <BackupSettings version={appVersion} />
 
         <ScavSettings />
 

@@ -1576,5 +1576,36 @@
         "solo": "solo"
       }
     }
+  },
+  "backup": {
+    "title": "Tu progreso",
+    "auto": "Copia automática",
+    "autoHint": "Misiones, escondite, objetos, llaves, raids, marcadores, presets y ajustes. Una copia al día, de las últimas dos semanas, en este PC. No incluye contraseñas ni claves de acceso.",
+    "noneYet": "Aún no hay: la primera se hace unos minutos después de abrir la app.",
+    "lastToday": "Última: hoy a las {{time}}",
+    "last": "Última: {{when}}",
+    "goBack": "Volver a una copia…",
+    "save": "Guardar en un archivo…",
+    "open": "Abrir un archivo…",
+    "saved": "Guardado. Deja el archivo en otro sitio, como un USB o Google Drive.",
+    "failed": "No funcionó. Inténtalo de nuevo o guárdalo en otra carpeta.",
+    "notACopy": "Ese archivo no es una copia de Tarkov MoA.",
+    "nothing": "Nada marcado todavía",
+    "raids_one": "{{count}} raid",
+    "raids_other": "{{count}} raids",
+    "restore": {
+      "title": "¿Volver a esta copia?",
+      "body": "Es del {{when}} y reemplaza lo que hay ahora en la app.",
+      "inCopy": "En la copia",
+      "now": "En la app ahora",
+      "kept": "Lo que hay ahora se guarda como otra copia, así que puedes volver.",
+      "yes": "Volver a ella"
+    },
+    "found": {
+      "title": "¿Recuperar tu progreso?",
+      "body": "La app se abrió vacía, pero hay una copia del {{when}} en este PC.",
+      "yes": "Recuperarlo",
+      "no": "Empezar vacío"
+    }
   }
 }

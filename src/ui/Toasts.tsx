@@ -20,8 +20,16 @@ interface ToastProps {
 function Toast({ toast, onDismiss }: ToastProps) {
   const { t } = useTranslation();
   const { key, message, variant, said } = toast;
-  // The pointer over it: being read, so it stays.
-  const [held, setHeld] = useState(false);
+  // The pointer over it (being read) or the window hidden in the tray (nobody
+  // to read it): it stays.
+  const [over, setOver] = useState(false);
+  const [hidden, setHidden] = useState(() => document.hidden);
+  useEffect(() => {
+    const sync = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, []);
+  const held = over || hidden;
   useEffect(() => {
     if (held) return;
     const id = setTimeout(() => onDismiss(key), readingTime(message, variant));
@@ -33,8 +41,8 @@ function Toast({ toast, onDismiss }: ToastProps) {
     <div
       className={`ui-toast ui-toast--${variant}`}
       role={variant === 'error' ? 'alert' : undefined}
-      onPointerEnter={() => setHeld(true)}
-      onPointerLeave={() => setHeld(false)}
+      onPointerEnter={() => setOver(true)}
+      onPointerLeave={() => setOver(false)}
     >
       <span className="ui-toast__icon"><Icon weight="fill" /></span>
       <span className="ui-toast__msg">{message}</span>

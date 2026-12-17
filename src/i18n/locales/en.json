@@ -1576,5 +1576,36 @@
         "solo": "alone"
       }
     }
+  },
+  "backup": {
+    "title": "Your progress",
+    "auto": "Automatic copy",
+    "autoHint": "Quests, hideout, items, keys, raids, markers, presets and settings. One copy a day, the last two weeks, on this PC. No keys or passwords go in it.",
+    "noneYet": "None yet: the first one is made a few minutes after the app opens.",
+    "lastToday": "Last one: today at {{time}}",
+    "last": "Last one: {{when}}",
+    "goBack": "Go back to a copy…",
+    "save": "Save to a file…",
+    "open": "Open a file…",
+    "saved": "Saved. Keep the file somewhere else, like a USB stick or Google Drive.",
+    "failed": "That didn't work. Try again, or save it in another folder.",
+    "notACopy": "That file isn't a Tarkov MoA copy.",
+    "nothing": "Nothing marked yet",
+    "raids_one": "{{count}} raid",
+    "raids_other": "{{count}} raids",
+    "restore": {
+      "title": "Go back to this copy?",
+      "body": "It is from {{when}} and replaces what is in the app now.",
+      "inCopy": "In the copy",
+      "now": "In the app now",
+      "kept": "What is here now is kept as one more copy, so you can come back.",
+      "yes": "Go back to it"
+    },
+    "found": {
+      "title": "Bring your progress back?",
+      "body": "The app opened empty, but there is a copy from {{when}} on this PC.",
+      "yes": "Bring it back",
+      "no": "Start empty"
+    }
   }
 }

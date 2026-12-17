@@ -56,7 +56,7 @@ export default function WipeChip({ wipe: { view, started }, turn, notify }: Prop
               : t(`wipe.news.${news}`, { name: seasonName(v) });
         // The question about the new character says it already.
         if (!(news === 'started' && turn?.asking)) notify?.(message);
-        if (outOfSight()) void systemNotify('Tarkov MoA', message);
+        if (outOfSight()) void systemNotify('Tarkov MoA', message, true);
       },
       [longDate, notify, seasonName, t, turn?.asking],
     ),

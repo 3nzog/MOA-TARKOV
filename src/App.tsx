@@ -54,6 +54,8 @@ import { usePois } from './app/usePois';
 import { useDrawing } from './app/useDrawing';
 import { useSquadSync } from './app/useSquadSync';
 import { useAppUpdate } from './app/useAppUpdate';
+import RestoreDialog from './backup/RestoreDialog';
+import { useDailyCopy, useLostProgress } from './backup/useBackups';
 import { useShowOnGameLaunch } from './app/startup';
 import { useLink } from './link/useLink';
 import { useCloud } from './net/cloud';
@@ -365,6 +367,10 @@ function App() {
     selectedMapId,
   });
   const update = useAppUpdate(notify);
+  // A copy of the player's progress every day; on an empty start, the offer to
+  // bring the newest one back (before the first-run guide).
+  const [lost, startEmpty] = useLostProgress();
+  useDailyCopy(update.appVersion, lost.state === 'none');
   // The game started (here or on the linked game PC): the window comes up.
   const link = useLink();
   // The linked game PC as a party member here (this is its extra screen and
@@ -1512,7 +1518,8 @@ function App() {
           />
         </Suspense>
       )}
-      {onboardingOpen && (
+      {lost.state === 'found' && <RestoreDialog copy={lost.copy} version={update.appVersion} found onClose={startEmpty} />}
+      {onboardingOpen && lost.state === 'none' && (
         <Onboarding
           onClose={() => setOnboardingOpen(false)}
           railSide={settings.railSide}

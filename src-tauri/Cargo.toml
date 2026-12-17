@@ -14,7 +14,6 @@ tauri-plugin-process = "2"
 # gzip/brotli: asks the servers for compressed bodies (tarkov.dev's item list
 # comes as ~1.8 MB instead of ~17 MB); the app still gets the plain text.
 tauri-plugin-http = { version = "2", features = ["gzip", "brotli"] }
-tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 winreg = "0.52"
@@ -32,6 +31,7 @@ uuid = { version = "1", features = ["v4"] }
 # Same version tauri already pulls in, so only the extra API modules compile.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [
+  "Data_Xml_Dom",
   "Foundation",
   "Foundation_Collections",
   "Globalization",
@@ -40,6 +40,7 @@ windows = { version = "0.61", features = [
   "Win32_Foundation",
   "Storage",
   "Storage_Streams",
+  "UI_Notifications",
   "Win32_System_Threading",
   "Win32_System_WinRT",
 ] }

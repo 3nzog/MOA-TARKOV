@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { WipeDoc } from './wipe';
 
-const net = vi.hoisted(() => ({ fetch: vi.fn<(url: string) => Promise<unknown>>(), notify: vi.fn<(title: string, body: string) => Promise<void>>() }));
+const net = vi.hoisted(() => ({ fetch: vi.fn<(url: string) => Promise<unknown>>(), notify: vi.fn<(title: string, body: string, canWait?: boolean) => Promise<void>>() }));
 vi.mock('../api/http', () => ({ appFetch: (url: string) => net.fetch(url) }));
 vi.mock('../services/systemNotify', () => ({ systemNotify: net.notify, outOfSight: () => true }));
 const t = (k: string, o?: Record<string, unknown>) => (o ? `${k}(${Object.values(o).join(',')})` : k);
@@ -131,7 +131,7 @@ describe('the countdown in the title bar', () => {
     answer(doc(kord, { ...untar, startIs: 'done' }, { season: 3, name: null, start: '2027-05-16', startIs: 'estimate', end: null, endIs: null, source: null }));
     await act(() => vi.advanceTimersByTimeAsync(HOUR));
     expect(toast).not.toHaveBeenCalled();
-    expect(net.notify).toHaveBeenCalledWith('Tarkov MoA', 'wipe.news.started(UNTAR Control)');
+    expect(net.notify).toHaveBeenCalledWith('Tarkov MoA', 'wipe.news.started(UNTAR Control)', true);
   });
 
   it('the window coming back does not draw anything while the count still holds', async () => {

@@ -12,6 +12,29 @@ export const SUPPORTED_LANGS = ['en', 'pt', 'ru', 'ja', 'zh', 'es'] as const;
 export type Lang = (typeof SUPPORTED_LANGS)[number];
 
 type Texts = Record<string, unknown>;
+
+/** Word forms a language counts with and its file may leave out. */
+const FORMS: Partial<Record<Lang, string[]>> = {
+  // "0 missões", not "0 missão": the standard puts zero with one.
+  pt: ['zero'],
+  // 2-4 and 5-20; without them the app would say it in English.
+  ru: ['few', 'many'],
+};
+
+/** Fills the missing ones with the general form ("_other"). */
+export function withPluralForms(texts: Texts, forms: readonly string[]): Texts {
+  const out: Texts = {};
+  for (const [key, value] of Object.entries(texts)) {
+    out[key] = value && typeof value === 'object' ? withPluralForms(value as Texts, forms) : value;
+    if (!key.endsWith('_other')) continue;
+    for (const form of forms) {
+      const k = `${key.slice(0, -'other'.length)}${form}`;
+      if (!(k in texts)) out[k] = value;
+    }
+  }
+  return out;
+}
+
 const LOADERS: Record<Exclude<Lang, 'en'>, () => Promise<{ default: Texts }>> = {
   pt: () => import('./locales/pt.json'),
   ru: () => import('./locales/ru.json'),
@@ -24,7 +47,9 @@ const LOADERS: Record<Exclude<Lang, 'en'>, () => Promise<{ default: Texts }>> = 
 export async function loadTexts(lang: Lang): Promise<Texts | null> {
   if (lang === 'en') return en;
   try {
-    return (await LOADERS[lang]()).default;
+    const texts = (await LOADERS[lang]()).default;
+    const forms = FORMS[lang];
+    return forms ? withPluralForms(texts, forms) : texts;
   } catch {
     return null;
   }

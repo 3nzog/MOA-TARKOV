@@ -1,0 +1,14 @@
+/* What a copy has in it, counted. */
+.backup-contents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.backup-contents__label {
+  flex: 0 0 100%;
+  font-size: var(--fs-micro);
+  color: var(--text-faint);
+}
+.backup-contents + .muted { margin-top: 14px; }

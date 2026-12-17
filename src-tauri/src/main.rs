@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backup;
 mod eft_config;
 mod eft_logs;
 mod extract_panel;
@@ -15,6 +16,7 @@ mod phone;
 mod screenshots;
 mod self_update;
 mod startup;
+mod toast;
 mod tracker;
 mod weblinks;
 
@@ -52,7 +54,6 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_http::init())
-        .plugin(tauri_plugin_notification::init())
         .manage(screenshots_state)
         // Closing the window asks first (src/shell/CloseAsk.tsx): close the
         // app (every connection ends) or minimize it to the tray, waiting for
@@ -183,6 +184,12 @@ fn main() {
             startup::main_to_tray,
             startup::app_quit,
             startup::close_heard,
+            toast::toast_show,
+            backup::backup_save,
+            backup::backup_list,
+            backup::backup_read,
+            backup::backup_write_file,
+            backup::backup_read_file,
             perf::webview_memory,
         ])
         .run(tauri::generate_context!())

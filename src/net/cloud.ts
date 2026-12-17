@@ -244,7 +244,7 @@ export function useCloud(info: CloudInfo, notify: Notify, onUpdateNotice: () => 
         for (const n of fresh) {
           if (isDataOnly(n)) continue;
           cbs.current.notify(n.message, { key: `notice-${n.id}` });
-          if (outOfSight()) void systemNotify(cbs.current.title, n.message);
+          if (outOfSight()) void systemNotify(cbs.current.title, n.message, true);
           if (n.level === 'update') cbs.current.onUpdateNotice();
         }
         const top = list[0]?.id ?? seen;

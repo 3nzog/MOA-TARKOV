@@ -1,19 +1,15 @@
 // A Windows notification: for what the player should know while the app is
-// hidden in the tray or behind the game. Silent where there is none (a plain
-// browser, or the permission refused).
+// hidden in the tray or behind the game (src-tauri/src/toast.rs). Silent in a
+// plain browser.
+import { invoke } from '@tauri-apps/api/core';
+
 const inTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-export async function systemNotify(title: string, body: string): Promise<void> {
+/** `canWait`: news, not something to answer now; never shown over the game. */
+export async function systemNotify(title: string, body: string, canWait = false): Promise<void> {
   if (!inTauri()) return;
-  try {
-    const n = await import('@tauri-apps/plugin-notification');
-    let ok = await n.isPermissionGranted();
-    if (!ok) ok = (await n.requestPermission()) === 'granted';
-    if (ok) n.sendNotification({ title, body });
-  } catch {
-    /* no notifications here */
-  }
+  await invoke('toast_show', { title, body, canWait }).catch(() => undefined);
 }
 
-/** True while nobody is looking at the app: a toast alone would be missed. */
+/** True while nobody is looking at the app: a message in the corner alone would be missed. */
 export const outOfSight = (): boolean => document.hidden || !document.hasFocus();

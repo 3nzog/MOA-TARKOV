@@ -283,7 +283,7 @@ pub async fn source_commit() -> Option<String> {
 }
 
 /// Tarkov is running on this PC (its process): no quiet update then.
-fn game_running() -> bool {
+pub fn game_running() -> bool {
     let mut cmd = Command::new("tasklist");
     cmd.args(["/fi", "imagename eq EscapeFromTarkov.exe", "/nh"]);
     #[cfg(windows)]

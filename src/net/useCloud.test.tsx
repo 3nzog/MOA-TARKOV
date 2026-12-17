@@ -9,11 +9,6 @@ const tauri = vi.hoisted(() => ({
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (cmd: string) => tauri.invoke(cmd) }));
 // The requests themselves: what goes out, and when.
 vi.mock('../api/http', () => ({ appFetch: (url: string, init?: RequestInit) => tauri.fetch(url, init) }));
-vi.mock('@tauri-apps/plugin-notification', () => ({
-  isPermissionGranted: async () => false,
-  requestPermission: async () => 'denied',
-  sendNotification: () => undefined,
-}));
 
 const SEC = 1000;
 const MIN = 60 * SEC;
