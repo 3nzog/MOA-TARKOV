@@ -1,16 +1,9 @@
 // Loads the progression + economy snapshot (scripts/fetch-progression.mjs).
 //
-// Two sources, best first, and only one of them is ever parsed:
-//   1. the repo's committed snapshot over GitHub's CDN — refreshed by CI, so
-//      prices are at most about a day old;
-//   2. the copy compiled into the binary — always there, but as old as the build.
-//
-// Deliberately NOT cached in localStorage: the bundled tier is always present,
-// so a cache would only add quota pressure next to the task and POI caches. The
-// remote tier is a nice-to-have: offline, or when the repo cannot be reached,
-// the bundled copy is used without a fuss.
-import { appFetch } from './http';
-import { SNAPSHOT_URL } from './snapshot';
+// The files come from snapshotFiles.ts: the day's copy, downloaded in the
+// background, or the one compiled into the app. Opening the planner never waits
+// for the network.
+import { isDownloaded, snapshotFile } from './snapshotFiles';
 import type { ApiLang } from './tarkov-dev';
 import type {
   Craft,
@@ -23,8 +16,6 @@ import type {
   Station,
   TaskMeta,
 } from '../progression/types';
-
-const FETCH_TIMEOUT_MS = 8000;
 
 // ---- raw shapes (as written by scripts/fetch-progression.mjs) ---------------
 
@@ -246,62 +237,19 @@ export function adaptProgression(
 
 // ---- sources -----------------------------------------------------------------
 
-async function fetchJson<T>(url: string): Promise<T | null> {
-  try {
-    const res = await appFetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
-  }
-}
-
-async function remoteProgression(lang: ApiLang): Promise<ProgressionData | null> {
-  const [prog, prices, locale] = await Promise.all([
-    fetchJson<RawProgression>(`${SNAPSHOT_URL}/progression.json`),
-    fetchJson<RawPrices>(`${SNAPSHOT_URL}/prices.json`),
-    fetchJson<RawProgressionLocale>(`${SNAPSHOT_URL}/progression-${lang}.json`),
-  ]);
-  // Names are required for a usable planner; without them every item is an id.
-  if (!locale) return null;
-  return adaptProgression(prog, prices, locale, 'remote');
-}
-
-// Lazy chunks, like the quest snapshot's bundled tier: ~0.6 MB + 0.7 MB + one
-// ~0.4 MB locale are only parsed when the planner is first opened.
-const localeModules = import.meta.glob<{ default: RawProgressionLocale }>(
-  '../../data/snapshot/progression-*.json',
-);
-
-async function bundledProgression(lang: ApiLang): Promise<ProgressionData | null> {
-  try {
-    const key =
-      Object.keys(localeModules).find((k) => k.endsWith(`progression-${lang}.json`)) ??
-      Object.keys(localeModules).find((k) => k.endsWith('progression-en.json'));
-    const [progMod, pricesMod, localeMod] = await Promise.all([
-      import('../../data/snapshot/progression.json'),
-      import('../../data/snapshot/prices.json').catch(() => null),
-      key ? localeModules[key]() : Promise.resolve(null),
-    ]);
-    return adaptProgression(
-      (progMod as unknown as { default: RawProgression }).default,
-      pricesMod ? (pricesMod as unknown as { default: RawPrices }).default : null,
-      localeMod ? localeMod.default : null,
-      'bundled',
-    );
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Best available progression data for `lang`: the repo's copy when it answers,
- * else the one inside the app. The bundled copy is no longer loaded just to
- * compare dates with the remote one: that parsed and adapted both on every
- * load (~1.8 MB of JSON each) to throw one away. The remote copy cannot set
- * the app back either: the app is built from that same branch, which GitHub
- * serves with a five-minute cache.
+ * Best available progression data for `lang`. Null when it cannot be read or
+ * has no names: without them every item of the planner is an id.
  */
 export async function loadProgression(lang: ApiLang): Promise<ProgressionData | null> {
-  return (await remoteProgression(lang)) ?? bundledProgression(lang);
+  try {
+    const [prog, prices, locale] = await Promise.all([
+      snapshotFile<RawProgression>('progression'),
+      snapshotFile<RawPrices>('prices').catch(() => null),
+      snapshotFile<RawProgressionLocale>(`progression-${lang}`).catch(() => snapshotFile<RawProgressionLocale>('progression-en')),
+    ]);
+    return adaptProgression(prog, prices, locale, isDownloaded('prices') ? 'remote' : 'bundled');
+  } catch {
+    return null;
+  }
 }

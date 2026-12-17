@@ -1,6 +1,7 @@
 import type { APICache, TarkovTask, MapPoiData } from "./types";
 import { remoteSnapshot, bundledSnapshot, type SnapshotField } from "./snapshot";
 import { appFetch } from "./http";
+import { snapshotFile } from "./snapshotFiles";
 import { adaptMapPois, type LocaleDoc, type MapsDoc } from "./adapt";
 import { addQuotaRelief, safeSet } from "../util/safeStorage";
 
@@ -159,18 +160,11 @@ function shared<K, V>(memo: Map<K, Promise<V>>, key: K, start: () => Promise<V>)
   return p;
 }
 
-// Key and item names for the map (locked doors, extract fees): the bundled
-// snapshot (data/snapshot/progression-<lang>.json) already has them.
-const itemLocales = import.meta.glob<{ default: { items?: Record<string, [string, string?]> } }>(
-  '../../data/snapshot/progression-*.json',
-);
-async function bundledItemNames(lang: string): Promise<Record<string, string>> {
-  const key =
-    Object.keys(itemLocales).find((k) => k.endsWith(`progression-${lang}.json`)) ??
-    Object.keys(itemLocales).find((k) => k.endsWith('progression-en.json'));
-  if (!key) return {};
+// Key and item names for the map (locked doors, extract fees): the planner's
+// (data/snapshot/progression-<lang>.json) already has them.
+async function itemNamesIn(lang: ApiLang): Promise<Record<string, string>> {
   try {
-    const items = (await itemLocales[key]()).default.items ?? {};
+    const { items = {} } = await snapshotFile<{ items?: Record<string, [string, string?]> }>(`progression-${lang}`);
     return Object.fromEntries(Object.entries(items).map(([id, v]) => [id, Array.isArray(v) ? v[0] : String(v)]));
   } catch {
     return {};
@@ -358,7 +352,7 @@ export class TarkovDevClient {
     return this.load<MapPoiData[]>(
       MAP_POIS_CACHE_KEY,
       async () => {
-        const [maps, mapsLoc, itemNames] = await Promise.all([mapsDoc(), mapsLocale(this.lang), bundledItemNames(this.lang)]);
+        const [maps, mapsLoc, itemNames] = await Promise.all([mapsDoc(), mapsLocale(this.lang), itemNamesIn(this.lang)]);
         expectContainer(maps, ['data', 'maps'], 'maps');
         return adaptMapPois({ maps, mapsLocale: mapsLoc, itemNames });
       },

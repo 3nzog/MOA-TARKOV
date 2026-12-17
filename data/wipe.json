@@ -1,0 +1,31 @@
+{
+  "about": "Season dates written by hand: what Battlestate said where no script can read it (a post on X). scripts/fetch-wipe.mjs joins this with the wiki and the Steam posts into data/snapshot/wipe.json, the file the app reads; a surer source (the wiki giving the day, a patch post) wins by itself. To force a date, add \"pinned\": true to the season. startIs / endIs: done | date | about. A start may carry the hour: \"2026-12-24T07:00:00Z\".",
+  "seasons": [
+    {
+      "season": 1,
+      "name": "Kord Breach",
+      "start": "2026-08-03",
+      "startIs": "done",
+      "end": "2026-12-07",
+      "endIs": "done",
+      "source": {
+        "label": "Escape from Tarkov Wiki",
+        "url": "https://escapefromtarkov.fandom.com/wiki/Season_1:_KORD_BREACH",
+        "date": "2026-12-07"
+      }
+    },
+    {
+      "season": 2,
+      "name": "UNTAR Control",
+      "start": "2026-12-24",
+      "startIs": "about",
+      "end": null,
+      "endIs": null,
+      "source": {
+        "label": "Nikita Buyanov (BSG)",
+        "url": "https://x.com/nikgeneburn/status/2132837812680450390",
+        "date": "2026-12-15"
+      }
+    }
+  ]
+}

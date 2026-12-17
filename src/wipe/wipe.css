@@ -1,0 +1,122 @@
+/* The wipe countdown: a quiet pill in the title bar (the same metrics as the
+   link chip), brass in the last week, and the details under it. */
+.wipe { position: relative; display: inline-flex; }
+.wipe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--hover);
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.wipe-chip svg { flex: none; font-size: 14px; }
+.wipe-chip:hover:not(:disabled),
+.wipe-chip.is-open { border-color: var(--border-strong); background: var(--selected); color: var(--text); }
+.wipe-chip.is-near { border-color: color-mix(in srgb, var(--accent) 26%, transparent); background: var(--accent-soft); color: var(--text); }
+.wipe-chip.is-near svg { color: var(--accent); }
+.wipe-chip.is-near:hover:not(:disabled),
+.wipe-chip.is-near.is-open { border-color: color-mix(in srgb, var(--accent) 48%, transparent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+
+.wipe-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 320px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface-overlay);
+  box-shadow: var(--elev-3);
+  color: var(--text);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-snug);
+  user-select: text;
+  transform-origin: top right;
+  animation: menu-in var(--dur-base) var(--ease-out) backwards;
+}
+.wipe-pop p { margin: 0; }
+.wipe-pop__eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--fs-nano);
+  font-weight: 500;
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.wipe-pop .wipe-pop__big {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: calc(40px * var(--font-scale, 1));
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: var(--track-display);
+  font-variant-numeric: tabular-nums;
+}
+.wipe-pop__big.is-words { font-size: var(--fs-stat); line-height: var(--lh-tight); }
+.wipe-pop__big small { font-size: var(--fs-body-lg); font-weight: 500; letter-spacing: 0; color: var(--text-dim); }
+.wipe-pop .wipe-pop__when { margin-top: 6px; color: var(--text-dim); }
+
+/* The wait: from the end of the last season (or its start) to the next one. */
+.wipe-pop__wait { margin-top: 14px; }
+.wipe-pop__bar { height: 4px; border-radius: var(--r-pill); background: var(--bg-sunken); overflow: hidden; }
+.wipe-pop__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left center;
+  animation: wipe-fill 600ms var(--ease-out) backwards;
+}
+@keyframes wipe-fill { from { transform: scaleX(0); } }
+.wipe-pop__ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: var(--fs-nano);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+.wipe-pop .wipe-pop__season {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.wipe-pop__no {
+  padding: 2px 6px;
+  border-radius: var(--r-xs);
+  background: var(--selected);
+  font-size: var(--fs-nano);
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.wipe-pop__facts { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--text-dim); }
+.wipe-pop__facts li { display: grid; grid-template-columns: 16px 1fr; gap: 8px; }
+.wipe-pop__facts svg { margin-top: 1px; font-size: 16px; color: var(--text-faint); }
+.wipe-pop__facts .is-rough svg { color: var(--warn); }
+.wipe-pop__facts .is-sure svg { color: var(--success); }
+.wipe-pop .wipe-pop__source { margin-top: 12px; font-size: var(--fs-micro); color: var(--text-faint); }
+.wipe-pop__source a { display: inline-flex; align-items: center; gap: 4px; color: var(--text-dim); text-decoration: underline; text-decoration-color: var(--border-hover); text-underline-offset: 3px; }
+.wipe-pop__source a:hover { color: var(--text); text-decoration-color: currentColor; }
+.wipe-pop__source svg { font-size: 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wipe-pop, .wipe-pop__bar span { animation: none; }
+}

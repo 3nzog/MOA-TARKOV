@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-17T14:40:08.566Z",
+  "seasons": [
+    {
+      "season": 1,
+      "name": "Kord Breach",
+      "start": "2026-08-03",
+      "startIs": "done",
+      "end": "2026-12-07",
+      "endIs": "done",
+      "source": {
+        "label": "Battlestate Games (Steam)",
+        "url": "https://store.steampowered.com/news/app/3932890/view/1839676055896016",
+        "date": "2026-08-03"
+      }
+    },
+    {
+      "season": 2,
+      "name": "UNTAR Control",
+      "start": "2026-12-24",
+      "startIs": "about",
+      "end": null,
+      "endIs": null,
+      "source": {
+        "label": "Nikita Buyanov (BSG)",
+        "url": "https://x.com/nikgeneburn/status/2132837812680450390",
+        "date": "2026-12-15"
+      }
+    }
+  ]
+}

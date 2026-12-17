@@ -1,75 +1,54 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The bundled copy is a lazily imported module: counting the imports tells
-// whether it was parsed at all.
-const bundled = vi.hoisted(() => ({ imports: 0 }));
-vi.mock('../../data/snapshot/progression.json', () => {
-  bundled.imports += 1;
-  return { default: { generatedAt: '2026-11-30T00:00:00.000Z', tasks: { bundledTask: { lvl: 2 } } } };
-});
-vi.mock('../../data/snapshot/prices.json', () => ({ default: { generatedAt: '2026-11-30T00:00:00.000Z', items: {} } }));
+// The files as snapshotFiles.ts hands them out (downloaded or the app's own).
+const files = vi.hoisted(() => ({ docs: {} as Record<string, unknown>, downloaded: false }));
+vi.mock('./snapshotFiles', () => ({
+  snapshotFile: async (name: string) => {
+    if (!(name in files.docs)) throw new Error(`no ${name}`);
+    return files.docs[name];
+  },
+  isDownloaded: () => files.downloaded,
+}));
 
-const REPO = 'https://raw.githubusercontent.com/3nzog/MOA-TARKOV/main/data/snapshot/';
-
-const remoteDocs: Record<string, unknown> = {
-  'progression.json': { generatedAt: '2026-12-04T00:00:00.000Z', tasks: { remoteTask: { lvl: 5 } } },
-  'prices.json': { generatedAt: '2026-12-04T00:00:00.000Z', items: {} },
-  'progression-en.json': { items: { a: ['Item A', 'A'] } },
-};
-
-function serve(docs: Record<string, unknown>) {
-  return vi.fn(async (url: string) => {
-    const name = String(url).split('/').pop() ?? '';
-    const body = docs[name];
-    if (body === undefined) return { ok: false, status: 404, json: async () => ({}) };
-    return { ok: true, status: 200, json: async () => body };
-  });
-}
+import { loadProgression } from './progression';
 
 describe('loadProgression', () => {
-  let loadProgression: typeof import('./progression').loadProgression;
-
-  beforeEach(async () => {
-    bundled.imports = 0;
-    vi.resetModules();
-    ({ loadProgression } = await import('./progression'));
-  });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
+  beforeEach(() => {
+    files.downloaded = false;
+    files.docs = {
+      progression: { generatedAt: '2026-12-04T00:00:00.000Z', tasks: { someTask: { lvl: 5 } } },
+      prices: { generatedAt: '2026-12-04T10:00:00.000Z', items: { a: { b: 100, a: 250 } } },
+      'progression-en': { items: { a: ['Item A', 'A'] } },
+      'progression-pt': { items: { a: ['Item A em português', 'A'] } },
+    };
   });
 
-  it("reads the app's own repo, and then never parses the bundled copy", async () => {
-    const fetchMock = serve(remoteDocs);
-    vi.stubGlobal('fetch', fetchMock);
-
-    const data = await loadProgression('en');
-
-    expect(data?.source).toBe('remote');
-    expect(Object.keys(data?.tasks ?? {})).toEqual(['remoteTask']);
-    expect(data?.names.items.a).toEqual({ name: 'Item A', short: 'A' });
-    expect(bundled.imports).toBe(0);
-    const urls = fetchMock.mock.calls.map((c) => String(c[0]));
-    expect(urls.sort()).toEqual([`${REPO}prices.json`, `${REPO}progression-en.json`, `${REPO}progression.json`]);
-  });
-
-  it('falls back to the bundled copy when the repo cannot be reached', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('offline'))));
-
-    const data = await loadProgression('en');
-
+  it('joins the tasks, the prices and the names of the language', async () => {
+    const data = await loadProgression('pt');
     expect(data?.source).toBe('bundled');
-    expect(Object.keys(data?.tasks ?? {})).toEqual(['bundledTask']);
-    expect(bundled.imports).toBe(1);
+    expect(Object.keys(data?.tasks ?? {})).toEqual(['someTask']);
+    expect(data?.prices.a.avg24h).toBe(250);
+    expect(data?.pricesAt).toBe(Date.parse('2026-12-04T10:00:00.000Z'));
+    expect(data?.names.items.a).toEqual({ name: 'Item A em português', short: 'A' });
   });
 
-  it('a repo copy without the names counts as missing', async () => {
-    const { 'progression-en.json': _names, ...withoutNames } = remoteDocs;
-    void _names;
-    vi.stubGlobal('fetch', serve(withoutNames));
+  it('says when the prices are the downloaded ones', async () => {
+    files.downloaded = true;
+    expect((await loadProgression('pt'))?.source).toBe('remote');
+  });
 
-    const data = await loadProgression('en');
+  it('works without prices, and in English without the names of the language', async () => {
+    delete files.docs.prices;
+    delete files.docs['progression-pt'];
+    const data = await loadProgression('pt');
+    expect(data?.pricesAt).toBeNull();
+    expect(data?.names.items.a.name).toBe('Item A');
+  });
 
-    expect(data?.source).toBe('bundled');
+  it('is null without the tasks', async () => {
+    delete files.docs.progression;
+    expect(await loadProgression('pt')).toBeNull();
+    files.docs.progression = { tasks: {} };
+    expect(await loadProgression('pt')).toBeNull();
   });
 });

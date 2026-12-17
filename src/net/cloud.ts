@@ -10,6 +10,7 @@
 import { useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { appFetch } from '../api/http';
+import { outOfSight, systemNotify } from '../services/systemNotify';
 
 export const CLOUD_URL = 'https://ygcrrkgtqrumfrclxipg.supabase.co';
 export const CLOUD_KEY = 'sb_publishable_giTqgjq3vZ_5eHc0fnZvOQ_NxHVxQp6';
@@ -109,6 +110,13 @@ export function parseNotices(raw: unknown): Notice[] {
   });
 }
 
+/**
+ * A "new version" that is only the day's prices, quests or wipe date: those
+ * commits are titled "chore(data): …" (.github/workflows) and the app downloads
+ * the data by itself, so there is nothing to update.
+ */
+export const isDataOnly = (n: Notice): boolean => n.level === 'update' && n.message.includes('chore(data)');
+
 /** The notices not shown on this PC yet (oldest first). */
 export function unseen(list: Notice[], seenId: number): Notice[] {
   return list.filter((n) => n.id > seenId).sort((a, b) => a.id - b.id);
@@ -157,18 +165,6 @@ function writeSeen(id: number) {
     localStorage.setItem(SEEN_KEY, String(id));
   } catch {
     /* storage unavailable */
-  }
-}
-
-/** A Windows notification (the app may be hidden in the tray). */
-async function systemNotify(title: string, body: string) {
-  try {
-    const n = await import('@tauri-apps/plugin-notification');
-    let ok = await n.isPermissionGranted();
-    if (!ok) ok = (await n.requestPermission()) === 'granted';
-    if (ok) n.sendNotification({ title, body });
-  } catch {
-    /* no notifications here */
   }
 }
 
@@ -245,8 +241,9 @@ export function useCloud(info: CloudInfo, notify: (message: string) => void, onU
         if (seen === null) seen = list.length > 1 ? list[1].id : 0;
         const fresh = unseen(list, seen);
         for (const n of fresh) {
+          if (isDataOnly(n)) continue;
           cbs.current.notify(n.message);
-          if (!document.hasFocus() || document.hidden) void systemNotify(cbs.current.title, n.message);
+          if (outOfSight()) void systemNotify(cbs.current.title, n.message);
           if (n.level === 'update') cbs.current.onUpdateNotice();
         }
         const top = list[0]?.id ?? seen;

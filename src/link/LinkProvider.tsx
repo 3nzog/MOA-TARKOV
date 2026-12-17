@@ -34,6 +34,7 @@ import {
 } from './linkApi';
 import { LinkCtx, type LinkApi } from './useLink';
 import { netLog } from '../net/netApi';
+import { systemNotify } from '../services/systemNotify';
 import i18n from 'i18next';
 
 const SEARCH_EVERY_MS = 8000;
@@ -49,14 +50,7 @@ async function showForRequest(name: string) {
   } catch {
     /* the dialog still waits in the window */
   }
-  try {
-    const n = await import('@tauri-apps/plugin-notification');
-    let ok = await n.isPermissionGranted();
-    if (!ok) ok = (await n.requestPermission()) === 'granted';
-    if (ok) n.sendNotification({ title: 'Tarkov MoA', body: i18n.t('link.request.notify', { name }) });
-  } catch {
-    /* no notifications here */
-  }
+  await systemNotify('Tarkov MoA', i18n.t('link.request.notify', { name }));
 }
 /** Lost this long: look for the game PC again (its IP may have changed). */
 const REFIND_AFTER_MS = 20000;

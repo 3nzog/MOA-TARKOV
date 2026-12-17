@@ -1,0 +1,46 @@
+# Keeps the date of the next wipe true (the countdown in the app's title bar):
+# every two hours it asks the wiki's season pages and Battlestate's posts on
+# Steam, joins them with what was written by hand in data/wipe.json and commits
+# data/snapshot/wipe.json only when something changed. The apps read that file
+# every hour. See scripts/lib/wipe-source.mjs.
+name: Wipe date
+
+on:
+  schedule:
+    - cron: '41 */2 * * *'
+  workflow_dispatch: # to pick an announcement up right away
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-snapshot
+  cancel-in-progress: false
+
+jobs:
+  wipe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # A source that does not answer keeps what it said last time.
+      - name: Look for the date
+        run: node scripts/fetch-wipe.mjs
+
+      - name: Commit it when it changed
+        run: |
+          if [ -z "$(git status --porcelain -- data/snapshot/wipe.json)" ]; then
+            echo 'The same date as before.'
+            exit 0
+          fi
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/snapshot/wipe.json
+          # "chore(data)": not a new version of the app (src/net/cloud.ts).
+          git commit -m 'chore(data): wipe date'
+          git pull --rebase --quiet
+          git push

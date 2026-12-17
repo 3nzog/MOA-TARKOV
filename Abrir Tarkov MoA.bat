@@ -568,10 +568,12 @@ call :ok "WebView2" "motor da janela"
 
 rem ---- 3. Compilar so quando precisa ----------------------------------------------
 rem  A versao final (release) abre sem terminal. Ela e compilada na primeira vez
-rem  e de novo so quando algum arquivo do projeto ficar mais novo que ela.
+rem  e de novo so quando algum arquivo do projeto ficar mais novo que ela. Os
+rem  dados do jogo (data\snapshot) nao contam: mudam todo dia e o programa os
+rem  baixa sozinho (src\api\snapshotFiles.ts).
 call :section "3/4" "Preparando o programa"
 set "EXE=src-tauri\target\release\tarkov-companion.exe"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$exe = Get-Item -LiteralPath '%EXE%' -ErrorAction SilentlyContinue; if (-not $exe) { exit 1 }; $t = $exe.LastWriteTimeUtc; $dirs = 'src','src-tauri\src','src-tauri\capabilities','src-tauri\icons','public','data\snapshot'; $files = 'package.json','package-lock.json','index.html','vite.config.ts','src-tauri\Cargo.toml','src-tauri\Cargo.lock','src-tauri\tauri.conf.json','scripts\tarkovtracker-key.ps1','scripts\party-firewall.ps1'; $all = @(Get-ChildItem -LiteralPath $dirs -Recurse -File -ErrorAction SilentlyContinue) + @(Get-Item -LiteralPath $files -ErrorAction SilentlyContinue); if ($all | Where-Object { $_.LastWriteTimeUtc -gt $t } | Select-Object -First 1) { exit 1 }; exit 0"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$exe = Get-Item -LiteralPath '%EXE%' -ErrorAction SilentlyContinue; if (-not $exe) { exit 1 }; $t = $exe.LastWriteTimeUtc; $dirs = 'src','shared','src-tauri\src','src-tauri\capabilities','src-tauri\icons','public'; $files = 'package.json','package-lock.json','index.html','vite.config.ts','src-tauri\Cargo.toml','src-tauri\Cargo.lock','src-tauri\tauri.conf.json','scripts\tarkovtracker-key.ps1','scripts\party-firewall.ps1'; $all = @(Get-ChildItem -LiteralPath $dirs -Recurse -File -ErrorAction SilentlyContinue) + @(Get-Item -LiteralPath $files -ErrorAction SilentlyContinue); if ($all | Where-Object { $_.LastWriteTimeUtc -gt $t } | Select-Object -First 1) { exit 1 }; exit 0"
 if not errorlevel 1 (
   call :ok "Já compilado" "nada mudou desde a última vez"
   rem  Started by the app to update quietly: it is closing now; wait for it,

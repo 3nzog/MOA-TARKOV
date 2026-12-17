@@ -1,27 +1,26 @@
-// Item names in the app's language, for the loot route's stops: the bundled
-// planner names (data/snapshot/progression-<lang>.json), which cover every
-// item that spawns loose. Loaded lazily, once per language.
+// Item names in the app's language, for the loot route's stops: the planner's
+// names (data/snapshot/progression-<lang>.json), which cover every item that
+// spawns loose. Loaded lazily, once per language.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { snapshotFile, snapshotLoader } from '../api/snapshotFiles';
 
-const files = import.meta.glob<{ default: { items?: Record<string, [string, string?]> } }>('../../data/snapshot/progression-*.json');
-const cache = new Map<string, Promise<Record<string, string>>>();
+type NamesFile = { items?: Record<string, [string, string?]> };
+const loaders = new Map<string, () => Promise<Record<string, string>>>();
 
 /** Short names by item id ("GPU", "Bolts"…), in `lang` (English when missing). */
 export function loadItemNames(lang: string): Promise<Record<string, string>> {
-  let p = cache.get(lang);
-  if (!p) {
-    const key =
-      Object.keys(files).find((k) => k.endsWith(`progression-${lang}.json`)) ??
-      Object.keys(files).find((k) => k.endsWith('progression-en.json'));
-    p = key
-      ? files[key]()
-          .then((m) => Object.fromEntries(Object.entries(m.default.items ?? {}).map(([id, v]) => [id, Array.isArray(v) ? v[1] || v[0] : String(v)])))
-          .catch(() => ({}))
-      : Promise.resolve({});
-    cache.set(lang, p);
+  let load = loaders.get(lang);
+  if (!load) {
+    load = snapshotLoader(() =>
+      snapshotFile<NamesFile>(`progression-${lang}`)
+        .catch(() => snapshotFile<NamesFile>('progression-en'))
+        .then((f) => Object.fromEntries(Object.entries(f.items ?? {}).map(([id, v]) => [id, Array.isArray(v) ? v[1] || v[0] : String(v)])))
+        .catch((): Record<string, string> => ({})),
+    );
+    loaders.set(lang, load);
   }
-  return p;
+  return load();
 }
 
 /** The names, once loaded (empty until then); only loads when `enabled`. */

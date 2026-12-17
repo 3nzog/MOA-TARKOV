@@ -77,8 +77,13 @@ jobs:
         run: |
           git config user.name  'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # The hash of every file: how the installed apps know what to download.
+          node scripts/snapshot-manifest.mjs
           git add data/snapshot
+          # "chore(data)" is what tells the apps and the group's database that
+          # this is not a new version of the app (src/net/cloud.ts).
           git commit -m 'chore(data): refresh tarkov.dev snapshot'
+          git pull --rebase --quiet
           git push
 
       - name: Nothing to do

@@ -1,17 +1,11 @@
 // Task id -> its Escape from Tarkov Wiki page (data/snapshot/wiki-links.json,
-// written by scripts/fetch-snapshot.mjs and bundled with the app). Loaded once,
-// when the quest panel first needs it.
+// written by scripts/fetch-snapshot.mjs). Loaded when the quest panel first
+// needs it.
 import { useEffect, useState } from 'react';
+import { snapshotFile, snapshotLoader } from '../api/snapshotFiles';
 
 const WIKI = 'https://escapefromtarkov.fandom.com/wiki/';
-let cache: Promise<Record<string, string>> | null = null;
-
-function load(): Promise<Record<string, string>> {
-  cache ??= import('../../data/snapshot/wiki-links.json')
-    .then((m) => (m as { default: Record<string, string> }).default ?? {})
-    .catch(() => ({}));
-  return cache;
-}
+const load = snapshotLoader(() => snapshotFile<Record<string, string>>('wiki-links').catch((): Record<string, string> => ({})));
 
 /** id -> full wiki URL, for every quest that has a page ({} until loaded). */
 export function useWikiLinks(): Record<string, string> {

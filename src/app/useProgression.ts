@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { loadProgression } from '../api/progression';
+import { onSnapshotChange, snapshotVersion } from '../api/snapshotFiles';
 import type { ApiLang } from '../api/tarkov-dev';
 import type { TarkovTask } from '../api/types';
 import { i18n } from '../i18n';
@@ -14,12 +15,14 @@ export type ProgressionLoad =
   | { state: 'ready'; data: ProgressionData };
 
 // Progression / economy data, loaded the first time `enabled` turns true (the
-// planner panel is opened) and again on a language switch. ~2 MB of JSON — not
-// worth parsing on every launch for players who never open the planner.
+// planner panel is opened), again on a language switch and when newer data came
+// in. ~2 MB of JSON — not worth parsing on every launch for players who never
+// open the planner.
 export function useProgressionData(enabled: boolean): ProgressionLoad {
   const [load, setLoad] = useState<ProgressionLoad>({ state: 'idle' });
   const [lang, setLang] = useState<string>(i18n.language);
   const [requested, setRequested] = useState(false);
+  const version = useSyncExternalStore(onSnapshotChange, snapshotVersion);
 
   useEffect(() => {
     // Latches on: once loaded, the data stays even if the panel closes.
@@ -53,7 +56,7 @@ export function useProgressionData(enabled: boolean): ProgressionLoad {
     return () => {
       cancelled = true;
     };
-  }, [requested, lang]);
+  }, [requested, lang, version]);
 
   return load;
 }

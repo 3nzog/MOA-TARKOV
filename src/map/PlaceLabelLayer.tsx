@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Marker } from 'react-leaflet';
 import L from 'leaflet';
+import { snapshotFile, snapshotLoader } from '../api/snapshotFiles';
 import { getGameToLatLng } from './mapDefs';
 import { canonicalMapId } from './canonicalMap';
 
@@ -17,13 +18,7 @@ interface RawLabel {
   s?: number;
 }
 
-let labelsPromise: Promise<Record<string, RawLabel[]>> | null = null;
-function loadLabels(): Promise<Record<string, RawLabel[]>> {
-  labelsPromise ??= import('../../data/snapshot/map-labels.json')
-    .then((m) => (m as unknown as { default: Record<string, RawLabel[]> }).default)
-    .catch(() => ({}));
-  return labelsPromise;
-}
+const loadLabels = snapshotLoader(() => snapshotFile<Record<string, RawLabel[]>>('map-labels').catch((): Record<string, RawLabel[]> => ({})));
 
 const iconCache = new Map<string, L.DivIcon>();
 function labelIcon(l: RawLabel): L.DivIcon {

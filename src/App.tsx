@@ -57,6 +57,7 @@ import { useAppUpdate } from './app/useAppUpdate';
 import { useShowOnGameLaunch } from './app/startup';
 import { useLink } from './link/useLink';
 import { useCloud } from './net/cloud';
+import { useSnapshotRefresh } from './app/useSnapshotRefresh';
 import { useScavTimer } from './scav/scavTimer';
 import ScavChip from './scav/ScavChip';
 import RaidSideAsk from './scav/RaidSideAsk';
@@ -87,6 +88,7 @@ import { scannedItems } from './planner/scanned';
 import { setAppearance, useAppearance } from './appearance/useAppearance';
 import Intro from './intro/Intro';
 import TitleBar from './shell/TitleBar';
+import WipeChip from './wipe/WipeChip';
 import { SUPPORTED_MAP_NAMES } from './map/mapDefs';
 import { useMirroredState, usePublishState } from './link/linkState';
 import { normalizeTraderLevels, setTraderLevels, useTraderLevels } from './gunsmith/availability';
@@ -376,6 +378,8 @@ function App() {
   useShowOnGameLaunch(setToast, t('startup.gameLaunched'));
   // The group's database: who is on which version, and notices (also "new version").
   const cloudRole: 'game' | 'screen' | 'solo' = link.role === 'game' ? 'game' : link.client?.state === 'linked' ? 'screen' : 'solo';
+  // The PC that only sends the game's position shows none of it.
+  useSnapshotRefresh(cloudRole !== 'game');
   useCloud(
     { playerName: squad.identity.name, pcName: link.host?.name ?? null, role: cloudRole, appVersion: update.appVersion },
     setToast,
@@ -1039,7 +1043,9 @@ function App() {
           setSettingsTab('devices');
           setSettingsOpen(true);
         }}
-      />
+      >
+        <WipeChip notify={setToast} />
+      </TitleBar>
       {intro && <Intro key={intro} replay={intro === 'replay'} onDone={() => setIntro(null)} />}
       <Toast message={toast} onDismiss={dismissToast} />
       {priceScan.result && !onMarketTab && <PriceScanCard result={priceScan.result} onClose={priceScan.clear} uses={itemUses} />}

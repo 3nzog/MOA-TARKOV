@@ -24,7 +24,7 @@
       "allow": [
         { "url": "https://json.tarkov.dev/*" },
         { "url": "https://escapefromtarkov.fandom.com/api.php*" },
-        { "url": "https://raw.githubusercontent.com/mopocop/Tarkov-moa/*" },
+        { "url": "https://raw.githubusercontent.com/3nzog/MOA-TARKOV/*" },
         { "url": "https://ygcrrkgtqrumfrclxipg.supabase.co/*" }
       ]
     }

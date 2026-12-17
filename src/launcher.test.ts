@@ -4,7 +4,7 @@
 // what happened once, and a broken launcher cannot update itself to a fixed
 // one. These checks keep that from shipping again.
 import { describe, expect, it } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 const bats = readdirSync('.').filter((f) => /\.(bat|cmd)$/i.test(f));
 const read = (f: string) => readFileSync(f).toString('utf8');
@@ -57,6 +57,14 @@ describe('the .bat launchers', () => {
     const text = read(f);
     const lfOnly = text.split('\r\n').filter((chunk) => chunk.includes('\n')).length;
     expect(lfOnly, `${f} has lines ending in LF only`).toBe(0);
+  });
+
+  // Building takes minutes: only for a change in the program. The game's data
+  // changes every day, and the app downloads it by itself.
+  it('Abrir Tarkov MoA.bat builds again for new code, not for new prices', () => {
+    const list = /\$dirs = ([^;]+);/.exec(read('Abrir Tarkov MoA.bat'))?.[1].replaceAll("'", '').split(',');
+    expect(list).toEqual(['src', 'shared', 'src-tauri\\src', 'src-tauri\\capabilities', 'src-tauri\\icons', 'public']);
+    for (const dir of list!) expect(existsSync(dir.replaceAll('\\', '/')), dir).toBe(true);
   });
 
   describe('Abrir Tarkov MoA.bat installs when it is not in the program folder', () => {

@@ -26,6 +26,10 @@ function placeholders(s: string): string[] {
 const enFlat = flatten(en as Json);
 const enKeys = Object.keys(enFlat).sort();
 
+// Russian needs _few and _many where English has only _one and _other: not a
+// stray key, as long as English counts with the same word.
+const isPluralForm = (key: string): boolean => /_(few|many)$/.test(key) && key.replace(/_(few|many)$/, '_other') in enFlat;
+
 const locales: Record<string, Json> = { pt, ru, ja, zh, es } as Record<string, Json>;
 
 describe('locale completeness', () => {
@@ -35,7 +39,7 @@ describe('locale completeness', () => {
 
     it(`${name}.json has exactly the same keys as en.json`, () => {
       const missing = enKeys.filter((k) => !(k in flat));
-      const extra = keys.filter((k) => !(k in enFlat));
+      const extra = keys.filter((k) => !(k in enFlat) && !isPluralForm(k));
       expect(missing, `keys missing from ${name}.json`).toEqual([]);
       expect(extra, `unexpected extra keys in ${name}.json`).toEqual([]);
     });

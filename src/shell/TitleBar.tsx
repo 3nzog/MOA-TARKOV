@@ -1,7 +1,7 @@
 // The app's own title bar: the Windows frame is off (tauri.conf.json
 // "decorations": false), so dragging, double-click to maximize and the
 // minimize / maximize / close buttons live here, in the app's own look.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowCircleUp, CircleNotch, CopySimple, Minus, Square, X } from '@phosphor-icons/react';
 import LinkChip from '../link/LinkChip';
@@ -22,7 +22,14 @@ export interface TitleBarUpdate {
   onUpdate: () => void;
 }
 
-export default function TitleBar({ onOpenLink, update }: { onOpenLink?: () => void; update?: TitleBarUpdate | null }) {
+interface Props {
+  onOpenLink?: () => void;
+  update?: TitleBarUpdate | null;
+  /** Shown before the link chip (the wipe countdown). */
+  children?: ReactNode;
+}
+
+export default function TitleBar({ onOpenLink, update, children }: Props) {
   const { t } = useTranslation();
   const [win, setWin] = useState<Win | null>(null);
   const [maximized, setMaximized] = useState(false);
@@ -55,6 +62,7 @@ export default function TitleBar({ onOpenLink, update }: { onOpenLink?: () => vo
         Tarkov MoA
       </span>
       <div className="titlebar__spacer" data-tauri-drag-region />
+      {children}
       <LinkChip onOpen={onOpenLink} />
       {update && (
         <button

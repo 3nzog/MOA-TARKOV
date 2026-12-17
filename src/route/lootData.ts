@@ -5,6 +5,7 @@
 //   loose spots   a position and the items that CAN spawn there (the game
 //                 picks one or none; the chance of each is not published)
 //   containers    a position and the container's kind (safe, pc-block, …)
+import { snapshotFile, snapshotLoader } from '../api/snapshotFiles';
 import { canonicalMapId } from '../map/canonicalMap';
 
 /** The file as written (compact: index tables, positions in game metres). */
@@ -40,18 +41,8 @@ export interface MapLoot {
   containers: ContainerSpot[];
 }
 
-let loading: Promise<LootSnapshot | null> | null = null;
-
-/** The bundled loot snapshot (null if it could not be loaded). */
-export function loadLootSnapshot(): Promise<LootSnapshot | null> {
-  loading ??= import('../../data/snapshot/loot.json')
-    .then((m) => m.default as unknown as LootSnapshot)
-    .catch(() => {
-      loading = null;
-      return null;
-    });
-  return loading;
-}
+/** The loot snapshot (rejects if it could not be loaded; the next call tries again). */
+export const loadLootSnapshot = snapshotLoader(() => snapshotFile<LootSnapshot>('loot'));
 
 /** This map's loot: its own entry, else the one of the map it is a variant of. */
 export function lootForMap(snap: LootSnapshot, mapId: string): MapLoot {

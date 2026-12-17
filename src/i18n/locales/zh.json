@@ -917,6 +917,42 @@
       "cancel": "取消"
     }
   },
+  "wipe": {
+    "in_one": "距清档 {{n}} 天",
+    "in_other": "距清档 {{n}} 天",
+    "inHours": "距清档 {{n}} 小时",
+    "tomorrow": "明天清档",
+    "today": "今天清档",
+    "due": "随时可能清档",
+    "title": "下次清档",
+    "day_one": "天",
+    "day_other": "天",
+    "hour_one": "小时",
+    "hour_other": "小时",
+    "bigToday": "今天",
+    "bigDue": "随时可能",
+    "around": "大约 {{date}}",
+    "atTime": "{{date}} {{time}}（你的时间）",
+    "season": "第 {{n}} 赛季",
+    "ended": "{{name}} 已于 {{date}} 结束",
+    "running": "{{name}}：第 {{day}} 天",
+    "sure": {
+      "about": "日期为大致时间：BSG 还没有公布准确的日期和时间。",
+      "date": "日期已确认，具体时间尚未公布。",
+      "exact": "日期和时间已确认。",
+      "estimate": "根据往期赛季估算：BSG 还没有公布下个赛季的消息。",
+      "due": "就是今天：赛季随时可能开启。"
+    },
+    "resets": "只有赛季角色从零开始，普通 PvP 和 PvE 角色保持不变。",
+    "source": "来源：",
+    "news": {
+      "started": "赛季 {{name}} 已开始：新角色，从零开始。",
+      "moved": "清档日期有变：{{date}}。",
+      "confirmed": "清档日期已确认：{{date}}。",
+      "tomorrow": "明天清档：{{name}}。",
+      "today": "今天是清档日：{{name}}。"
+    }
+  },
   "prices": {
     "title": "价格",
     "hovered": "物品价格",

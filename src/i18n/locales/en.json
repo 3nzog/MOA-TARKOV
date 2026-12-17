@@ -917,6 +917,42 @@
       "cancel": "Cancel"
     }
   },
+  "wipe": {
+    "in_one": "Wipe in {{n}} day",
+    "in_other": "Wipe in {{n}} days",
+    "inHours": "Wipe in {{n}} h",
+    "tomorrow": "Wipe tomorrow",
+    "today": "Wipe today",
+    "due": "Wipe any moment now",
+    "title": "Next wipe",
+    "day_one": "day",
+    "day_other": "days",
+    "hour_one": "hour",
+    "hour_other": "hours",
+    "bigToday": "Today",
+    "bigDue": "Any moment now",
+    "around": "around {{date}}",
+    "atTime": "{{date}}, {{time}} your time",
+    "season": "Season {{n}}",
+    "ended": "{{name}} ended on {{date}}",
+    "running": "{{name}}: day {{day}}",
+    "sure": {
+      "about": "Rough date: BSG has not given the exact day and hour yet.",
+      "date": "Day confirmed. The hour is not out yet.",
+      "exact": "Day and hour confirmed.",
+      "estimate": "Estimated from the past seasons: BSG has not said anything about the next one.",
+      "due": "The day is here: the season can open at any moment."
+    },
+    "resets": "Only the seasonal character starts over. Your normal PvP and PvE ones stay as they are.",
+    "source": "Source:",
+    "news": {
+      "started": "The {{name}} season has started: a new character, from zero.",
+      "moved": "The wipe has a new date: {{date}}.",
+      "confirmed": "Wipe date confirmed: {{date}}.",
+      "tomorrow": "The wipe is tomorrow: {{name}}.",
+      "today": "Today is wipe day: {{name}}."
+    }
+  },
   "prices": {
     "title": "Prices",
     "hovered": "Item price",

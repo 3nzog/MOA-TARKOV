@@ -83,6 +83,29 @@ describe('the group database, over time', () => {
     await vi.waitFor(() => expect(noticeAsks()).toBe(2));
   });
 
+  it('says a new version, but not that new prices came out', async () => {
+    const said: string[] = [];
+    let updates = 0;
+    const notice = (id: number, message: string) => ({ id, message, level: 'update', version: null, created_at: '' });
+    const list = [notice(9, 'Atualização nova do Tarkov MoA: chore(data): refresh tarkov.dev snapshot. Clique…')];
+    tauri.fetch.mockImplementation(async (url) =>
+      String(url).includes('/moa_announcements') ? { ok: true, status: 200, json: async () => [...list] } : { ok: true, status: 200, text: async () => '' },
+    );
+    localStorage.setItem('tc_cloud_seen_v1', '8');
+    function Told() {
+      cloud.useCloud({ playerName: 'P', pcName: 'PC', role: 'solo', appVersion: null }, (m) => said.push(m), () => (updates += 1), 'Tarkov MoA');
+      return null;
+    }
+    await act(async () => root.render(<Told />));
+    await vi.waitFor(() => expect(localStorage.getItem('tc_cloud_seen_v1')).toBe('9'));
+    expect(said).toEqual([]);
+    list.unshift(notice(10, 'Atualização nova do Tarkov MoA: Wipe countdown. Clique…'));
+    await advance(5 * MIN);
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    expect(said[0]).toContain('Wipe countdown');
+    expect(updates).toBe(1);
+  });
+
   it('asks git for the running commit once, not on every heartbeat', async () => {
     await show('0.11.1');
     await vi.waitFor(() => expect(heartbeats()).toHaveLength(1));

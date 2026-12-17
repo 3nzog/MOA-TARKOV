@@ -1,6 +1,7 @@
 // What the route needs beyond the map's POIs, loaded once and only when the
 // route is turned on: where the loot is, item prices, and the map's place
-// names. All bundled snapshots (data/snapshot), so it works offline.
+// names. All from data/snapshot, so it works offline.
+import { snapshotFile, snapshotLoader } from '../api/snapshotFiles';
 import type { ItemNeed } from '../progression/needs';
 import { loadLootSnapshot, type LootSnapshot } from './lootData';
 import type { ItemPrice, PlaceLabel } from './targets';
@@ -12,20 +13,16 @@ export interface RouteData {
   labels: Record<string, PlaceLabel[]>;
 }
 
-let loading: Promise<RouteData> | null = null;
-
-export function loadRouteData(): Promise<RouteData> {
-  loading ??= Promise.all([
-    loadLootSnapshot(),
-    import('../../data/snapshot/prices.json')
-      .then((m) => (m.default as unknown as { items: Record<string, ItemPrice> }).items ?? {})
+export const loadRouteData = snapshotLoader(async (): Promise<RouteData> => {
+  const [loot, prices, labels] = await Promise.all([
+    loadLootSnapshot().catch(() => null),
+    snapshotFile<{ items?: Record<string, ItemPrice> }>('prices')
+      .then((p) => p.items ?? {})
       .catch(() => ({})),
-    import('../../data/snapshot/map-labels.json')
-      .then((m) => m.default as unknown as Record<string, PlaceLabel[]>)
-      .catch(() => ({})),
-  ]).then(([loot, prices, labels]) => ({ loot, prices, labels }));
-  return loading;
-}
+    snapshotFile<Record<string, PlaceLabel[]>>('map-labels').catch(() => ({})),
+  ]);
+  return { loot, prices, labels };
+});
 
 /**
  * The item ids the hideout still needs: hideout needs (not money) not yet

@@ -1,5 +1,6 @@
 // Data for the price check and the hook that listens for screenshot text.
 import { useEffect, useRef, useState } from 'react';
+import { snapshotFile, snapshotLoader } from '../api/snapshotFiles';
 import { subscribeScreenText } from '../services/tauriEvents';
 import { detectGameLang } from '../i18n';
 import { buildIndex, scanScreen, type ItemIndex, type ItemNames, type ScanResult, type ScreenText } from './scan';
@@ -22,42 +23,27 @@ export interface Locale {
   traders: Record<string, string>;
 }
 
-const localeModules = import.meta.glob<{ default: Locale }>('../../data/snapshot/progression-*.json');
-export async function loadLocale(lang: string): Promise<Locale> {
-  const key =
-    Object.keys(localeModules).find((k) => k.endsWith(`progression-${lang}.json`)) ??
-    Object.keys(localeModules).find((k) => k.endsWith('progression-en.json'))!;
-  return (await localeModules[key]()).default;
+/** The names in `lang`, in English for a language there is no file for. */
+export function loadLocale(lang: string): Promise<Locale> {
+  return snapshotFile<Locale>(`progression-${lang}`).catch(() => snapshotFile<Locale>('progression-en'));
 }
 
-let indexPromise: Promise<ItemIndex> | null = null;
-function loadIndex(): Promise<ItemIndex> {
-  indexPromise ??= (async () => {
-    const game = (await detectGameLang()) ?? 'en';
-    const [g, en] = await Promise.all([loadLocale(game), loadLocale('en')]);
-    return buildIndex(g.items, en.items);
-  })();
-  return indexPromise;
-}
+const loadIndex = snapshotLoader<ItemIndex>(async () => {
+  const game = (await detectGameLang()) ?? 'en';
+  const [g, en] = await Promise.all([loadLocale(game), loadLocale('en')]);
+  return buildIndex(g.items, en.items);
+});
 
-let pricesPromise: Promise<Record<string, Price>> | null = null;
-export function loadPrices(): Promise<Record<string, Price>> {
-  pricesPromise ??= import('../../data/snapshot/prices.json').then(
-    (m) => (m as unknown as { default: { items: Record<string, Price> } }).default.items,
-  );
-  return pricesPromise;
-}
+export const loadPrices = snapshotLoader(async () => (await snapshotFile<{ items: Record<string, Price> }>('prices')).items);
 
 // Cartridges (data/snapshot/ammo.json): a short name they share with their
 // ammo pack (or that folds into another item's) reads as the cartridge.
-let roundsPromise: Promise<Set<string>> | null = null;
-function loadRounds(): Promise<Set<string>> {
-  roundsPromise ??= import('../ballistics/data')
+const loadRounds = snapshotLoader(() =>
+  import('../ballistics/data')
     .then((m) => m.loadAmmoData())
     .then((d) => new Set(Object.keys(d.ammo).filter((id) => !d.ammo[id].g)))
-    .catch(() => new Set<string>());
-  return roundsPromise;
-}
+    .catch(() => new Set<string>()),
+);
 
 /** Best of flea average and trader sale, per item. */
 export const best = (p: Price | undefined) => Math.max(p?.a ?? 0, p?.sp ?? 0);

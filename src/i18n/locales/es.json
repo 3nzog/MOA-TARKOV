@@ -917,6 +917,42 @@
       "cancel": "Cancelar"
     }
   },
+  "wipe": {
+    "in_one": "Wipe en {{n}} día",
+    "in_other": "Wipe en {{n}} días",
+    "inHours": "Wipe en {{n}} h",
+    "tomorrow": "Wipe mañana",
+    "today": "Wipe hoy",
+    "due": "Wipe en cualquier momento",
+    "title": "Próximo wipe",
+    "day_one": "día",
+    "day_other": "días",
+    "hour_one": "hora",
+    "hour_other": "horas",
+    "bigToday": "Hoy",
+    "bigDue": "En cualquier momento",
+    "around": "alrededor del {{date}}",
+    "atTime": "{{date}}, a las {{time}} en tu horario",
+    "season": "Season {{n}}",
+    "ended": "{{name}} terminó el {{date}}",
+    "running": "{{name}}: día {{day}}",
+    "sure": {
+      "about": "Fecha aproximada: BSG todavía no ha dado el día y la hora exactos.",
+      "date": "Día confirmado. La hora aún no se sabe.",
+      "exact": "Día y hora confirmados.",
+      "estimate": "Estimación según las seasons pasadas: BSG aún no ha hablado de la próxima.",
+      "due": "Llegó el día: la season puede abrir en cualquier momento."
+    },
+    "resets": "Solo empieza de cero el personaje de la season. El PvP normal y el PvE siguen igual.",
+    "source": "Fuente:",
+    "news": {
+      "started": "Empezó la season {{name}}: personaje nuevo, desde cero.",
+      "moved": "El wipe cambió de fecha: {{date}}.",
+      "confirmed": "Fecha del wipe confirmada: {{date}}.",
+      "tomorrow": "El wipe es mañana: {{name}}.",
+      "today": "Hoy es día de wipe: {{name}}."
+    }
+  },
   "prices": {
     "title": "Precios",
     "hovered": "Precio del objeto",

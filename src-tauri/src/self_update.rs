@@ -15,6 +15,11 @@ const LAUNCHER: &str = "Abrir Tarkov MoA.bat";
 /// Set by the .bat (and by this hand-over) on the .exe it starts: it has just
 /// checked, so the .exe does not check again (nor loop when the update failed).
 pub const FROM_LAUNCHER: &str = "MOA_FROM_LAUNCHER";
+/// Everything in the folder but the game's data (prices, quests, the wipe
+/// date). GitHub refreshes that every day, and the app downloads it by itself
+/// (src/api/snapshotFiles.ts): a commit with nothing else in it is not a new
+/// version. It used to count as one, so the app was rebuilt every single day.
+const CODE: [&str; 3] = ["--", ".", ":(exclude)data"];
 const FETCH_TIMEOUT: Duration = Duration::from_secs(6);
 /// How long what GitHub said at start still answers the window's first check.
 const START_FETCH_FRESH: Duration = Duration::from_secs(60);
@@ -154,7 +159,7 @@ pub fn hand_over_if_outdated() -> bool {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceUpdate {
-    /// Commits this folder does not have yet.
+    /// Commits this folder does not have yet (those with code in them).
     pub count: u64,
     /// The newest one's title.
     pub subject: String,
@@ -162,11 +167,20 @@ pub struct SourceUpdate {
 
 fn pending(root: &Path) -> Option<SourceUpdate> {
     let up = upstream(root)?;
-    let count = git_out(root, &["rev-list", "--count", &format!("HEAD..{up}")])?.parse::<u64>().ok()?;
+    let range = format!("HEAD..{up}");
+    let ask = |args: &[&str]| git_out(root, &[args, &[range.as_str()], &CODE].concat());
+    let count = ask(&["rev-list", "--count"])?.parse::<u64>().ok()?;
     (count > 0).then(|| SourceUpdate {
         count,
-        subject: git_out(root, &["log", "-1", "--format=%s", &up]).unwrap_or_default(),
+        subject: ask(&["log", "-1", "--format=%s"]).unwrap_or_default(),
     })
+}
+
+/// The commit whose code this folder has: the last one that touched more than
+/// the game's data, so two PCs with the same code say the same version even if
+/// one has newer prices.
+fn code_commit(root: &Path) -> Option<String> {
+    git_out(root, &[&["log", "-1", "--format=%H"][..], &CODE].concat()).filter(|s| s.len() == 40)
 }
 
 /// Asks GitHub (git fetch) whether this folder is behind. Null when up to
@@ -192,8 +206,8 @@ pub async fn source_update_check() -> Option<SourceUpdate> {
     .flatten()
 }
 
-/// The exact version this copy runs: the folder's git commit (null outside a
-/// folder the .bat updates). Sent with the app's "I am here" (src/net/cloud.ts),
+/// The exact version this copy runs: the folder's last commit with code in it
+/// (null outside a folder the .bat updates). Sent with the app's "I am here" (src/net/cloud.ts),
 /// so the list of versions can tell who is behind. Read once per run (it was
 /// one git process per "I am here"): the build that runs does not change
 /// while it runs, an update reopens the app.
@@ -205,7 +219,7 @@ pub async fn source_commit() -> Option<String> {
     }
     let commit = tauri::async_runtime::spawn_blocking(|| {
         let root = project_root()?;
-        git_out(&root, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()).filter(|s| s.len() == 40)
+        code_commit(&root)
     })
     .await
     .ok()
@@ -328,6 +342,7 @@ mod tests {
         run(&origin, &["commit", "--quiet", "-m", "two"]);
         assert!(fetch(&here, FETCH_TIMEOUT));
         assert!(behind(&here), "GitHub has a newer version");
+        assert_eq!(code_commit(&origin), git_out(&origin, &["rev-parse", "HEAD"]));
 
         // Caught up and then ahead with work of its own: not outdated.
         run(&here, &["merge", "--quiet", "--ff-only", "origin/main"]);
@@ -335,6 +350,44 @@ mod tests {
         run(&here, &["add", "."]);
         run(&here, &["commit", "--quiet", "-m", "mine"]);
         assert!(!behind(&here));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn new_prices_are_not_a_new_version() {
+        if !git_available() {
+            return;
+        }
+        let base = temp_dir("data");
+        let origin = base.join("origin");
+        let here = base.join("here");
+        let commit = |file: &str, text: &str, title: &str| {
+            let path = origin.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+            run(&origin, &["add", "."]);
+            run(&origin, &["commit", "--quiet", "-m", title]);
+        };
+        std::fs::create_dir_all(&origin).unwrap();
+        run(&origin, &["init", "--quiet", "-b", "main"]);
+        commit("src/app.ts", "1", "one");
+        let one = git_out(&origin, &["rev-parse", "HEAD"]);
+        commit("data/snapshot/prices.json", "1", "chore(data): prices");
+        run(&base, &["clone", "--quiet", "origin", "here"]);
+        assert_eq!(code_commit(&here), one, "the code is still the one of before the prices");
+
+        commit("data/snapshot/prices.json", "2", "chore(data): prices");
+        commit("data/wipe.json", "2", "chore(data): wipe date");
+        assert!(fetch(&here, FETCH_TIMEOUT));
+        assert!(!behind(&here), "only data");
+
+        // A real one among them: counted once, and it is the title shown.
+        commit("src/app.ts", "2", "The new screen");
+        commit("data/snapshot/prices.json", "3", "chore(data): prices");
+        assert!(fetch(&here, FETCH_TIMEOUT));
+        let update = pending(&here).expect("a new version");
+        assert_eq!((update.count, update.subject.as_str()), (1, "The new screen"));
 
         let _ = std::fs::remove_dir_all(&base);
     }
