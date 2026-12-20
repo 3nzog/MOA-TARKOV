@@ -1,8 +1,8 @@
 {
   "format": 1,
-  "generatedAt": "2026-12-19T10:46:05.594Z",
+  "generatedAt": "2026-12-20T10:49:56.089Z",
   "files": {
-    "ammo": "2bb2lt2a9gh",
+    "ammo": "wr0wq5u0hp",
     "base": "16lcvtfcfjf",
     "extract-items": "1qe6aiad8y0",
     "locale-en": "co3vkmkjys",
@@ -13,7 +13,7 @@
     "locale-zh": "1usizly1ftm",
     "loot": "g8qve6n38o",
     "map-labels": "hatdva0f9t",
-    "prices": "2141rzgdprg",
+    "prices": "805eb1cumr",
     "progression-en": "2fm06dh9lsr",
     "progression-es": "11y7ttpxy6n",
     "progression-ja": "1j9ktlnky0m",
@@ -27,7 +27,7 @@
     "weapons-pt": "1ofn4alkma0",
     "weapons-ru": "27y9n5t28ox",
     "weapons-zh": "17m6csr02gq",
-    "weapons": "yudc0z220u",
+    "weapons": "258wmzaq6gr",
     "wiki-links": "dwj2oxvfgp"
   }
 }
