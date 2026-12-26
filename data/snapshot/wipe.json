@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T14:40:08.566Z",
+  "generatedAt": "2026-12-26T16:38:07.339Z",
   "seasons": [
     {
       "season": 1,
@@ -17,15 +17,24 @@
     {
       "season": 2,
       "name": "UNTAR Control",
-      "start": "2026-12-24",
-      "startIs": "about",
+      "start": "2026-12-26",
+      "startIs": "done",
+      "end": "2027-06-30",
+      "endIs": "date",
+      "source": {
+        "label": "Escape from Tarkov Wiki",
+        "url": "https://escapefromtarkov.fandom.com/wiki/Season_2:_UNTAR_Control",
+        "date": null
+      }
+    },
+    {
+      "season": 3,
+      "name": null,
+      "start": "2027-07-19",
+      "startIs": "estimate",
       "end": null,
       "endIs": null,
-      "source": {
-        "label": "Nikita Buyanov (BSG)",
-        "url": "https://x.com/nikgeneburn/status/2132837812680450390",
-        "date": "2026-12-15"
-      }
+      "source": null
     }
   ]
 }
